@@ -188,7 +188,7 @@ function hmm_open_app_form(?array $values, string $original): void {
     }
     echo '</fieldset>';
     echo '<details' . ($values['constraints'] !== '' ? ' open' : '') . '><summary>Value constraints (optional)</summary><div class="hmm-field" style="margin-top:8px"><textarea name="app[constraints]" rows="3" spellcheck="false">' . hmm_open_escape($values['constraints']) . '</textarea>';
-    echo '<small>JSON object per placeholder: a list of allowed values, <code>"alphanumeric"</code> or <code>"file_path"</code>. Example: <code>{"type":["track","album"],"id":"alphanumeric"}</code></small></div></details>';
+    echo '<small>JSON object per placeholder: a list of allowed values, <code>"numeric"</code> (digits only), <code>"alphanumeric"</code> or <code>"file_path"</code>. Example: <code>{"type":["track","album"],"id":"alphanumeric"}</code></small></div></details>';
     echo '<div class="hmm-buttons"><button type="submit" class="hmm-btn">' . ($isNew ? 'Add app' : 'Save app') . '</button><a class="hmm-btn hmm-btn-secondary" href="' . hmm_open_escape(hmm_open_admin_url()) . '">Cancel</a></div></form>';
     if (!$isNew) {
         echo '<form method="post" action="' . hmm_open_escape(hmm_open_admin_url()) . '" class="hmm-split" onsubmit="return confirm(\'Remove this app? Existing readable links for it stop working.\')">';

@@ -154,7 +154,7 @@ final class Templates
                 if (is_array($rule)) {
                     if (!$rule || count($rule)>100) throw new InvalidArgumentException('Allowed values must be a non-empty list of at most 100 strings.');
                     foreach ($rule as $v) if (!is_string($v) || $v==='') throw new InvalidArgumentException('Allowed values must be non-empty strings.');
-                } elseif (!in_array($rule,['alphanumeric','file_path'],true)) throw new InvalidArgumentException('Constraint must be an allowed-values list, alphanumeric, or file_path.');
+                } elseif (!in_array($rule,['alphanumeric','numeric','file_path'],true)) throw new InvalidArgumentException('Constraint must be an allowed-values list, alphanumeric, numeric, or file_path.');
             }
             $values=static function(string $input) use($path,$constraints): array {
                 $values=self::match($path,$input,false);
@@ -217,7 +217,13 @@ final class Templates
         foreach ($constraints as $key=>$rule) {
             if (!isset($values[$key])) continue;
             $v=$values[$key];
-            if (is_array($rule) ? !in_array($v,$rule,true) : ($rule==='alphanumeric' ? !preg_match('/^[A-Za-z0-9]+$/D',$v) : str_starts_with($v,'@'))) throw new InvalidArgumentException('Invalid value for '.$key.'.');
+            $valid=match (true) {
+                is_array($rule) => in_array($v,$rule,true),
+                $rule==='alphanumeric' => (bool)preg_match('/^[A-Za-z0-9]+$/D',$v),
+                $rule==='numeric' => (bool)preg_match('/^[0-9]+$/D',$v),
+                default => !str_starts_with($v,'@'),
+            };
+            if (!$valid) throw new InvalidArgumentException('Invalid value for '.$key.'.');
         }
     }
 

@@ -2,7 +2,7 @@
 /*
 Plugin Name: App Links for YOURLS
 Description: Readable app links with configurable routes, native YOURLS statistics and API support.
-Version: 0.10.0
+Version: 0.10.1
 Author: App Links contributors
 */
 if (!defined('YOURLS_ABSPATH')) exit;

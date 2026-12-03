@@ -1,6 +1,6 @@
 # App Links for YOURLS
 
-Version **0.10.0** adds readable app destinations to the existing YOURLS shortener.
+Version **0.10.1** adds readable app destinations to the existing YOURLS shortener.
 Requires PHP 8.0+; YOURLS 1.10.6 requires PHP 8.1+.
 
 The public opening page uses the installation’s native YOURLS stylesheet.
@@ -62,7 +62,7 @@ Each app registration has an app key, display name, direct route, path template,
 
 `{name}` is one value. `{name...}` preserves path separators and colons for drive letters/line numbers. In a URI query use `{name}` to encode slashes as `%2F`. Both templates must contain the same placeholder names exactly once. Whole path segments are supported, with one optional trailing segment, such as `[/{file...}]`. The corresponding optional query parameter is `[&file={file}]`.
 
-Constraints are an optional JSON object: an allowed-values list, `alphanumeric`, or `file_path` (rejects legacy `@project` aliases). Templates cannot execute PHP or arbitrary regex. Additional URI options and fragments that cannot be simplified use the lossless raw fallback. Browser/script schemes and `http:` remain forbidden.
+Constraints are an optional JSON object: an allowed-values list, `numeric` (digits only), `alphanumeric`, or `file_path` (rejects legacy `@project` aliases). Templates cannot execute PHP or arbitrary regex. Additional URI options and fragments that cannot be simplified use the lossless raw fallback. Browser/script schemes and `http:` remain forbidden.
 
 ### Websites that open in an app (https)
 
@@ -159,7 +159,7 @@ Only plugin PHP files and this README are included. The `open-links` installatio
 directory is intentionally retained so existing installations keep their activation
 and settings after the rename to App Links.
 
-Push a version tag matching `plugin.php`, such as `v0.10.0`, to publish a GitHub
+Push a version tag matching `plugin.php`, such as `v0.10.1`, to publish a GitHub
 release after all checks pass. Branch builds also provide a downloadable workflow
 artifact. Workflows never deploy to a hosting account or access hosting credentials.
 

@@ -60,6 +60,12 @@ $ali=['label'=>'AliExpress','path'=>'{orderId}[/{productId}]','constraints'=>[],
   ['label'=>'Product','uri'=>'https://www.aliexpress.com/item/{productId}.html']]];
 $c=Templates::compile(['ali'=>$ali])['ali'];
 same(count($c['targets']),2);
+// Numeric constraint: digits only, also for optional segments.
+$num=Templates::compile(['ali'=>['constraints'=>['orderId'=>'numeric','productId'=>'numeric']]+$ali])['ali'];
+same(($num['canonical'])(($num['values'])('8123/1005')),'8123/1005');
+foreach (['81a3','8123/10x5','-1','1.5','８'] as $bad) rejects(fn()=>($num['values'])($bad));
+rejects(fn()=>($num['encode'])('https://www.aliexpress.com/p/order/detail.html?orderId=abc'));
+same((new Router(['ali'=>$num]+Templates::compile(Templates::presets())))->appLink('https://www.aliexpress.com/p/order/detail.html?orderId=abc'),null);
 same(($c['render'])(($c['values'])('8123/1005')),[['label'=>'Order','uri'=>'https://www.aliexpress.com/p/order/detail.html?orderId=8123'],['label'=>'Product','uri'=>'https://www.aliexpress.com/item/1005.html']]);
 same(($c['render'])(($c['values'])('8123')),[['label'=>'Order','uri'=>'https://www.aliexpress.com/p/order/detail.html?orderId=8123']]);
 same(($c['encode'])('https://www.aliexpress.com/p/order/detail.html?orderId=8123'),'8123');
