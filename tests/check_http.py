@@ -236,3 +236,33 @@ assert 'Opening settings saved.' in configure({'operation':'opening','delay':'0'
 _,_,html=request('spotify/track/delay1')
 assert 'id="countdown"' not in html and 'location.replace' in html
 print('Opening delay checks passed: admin nonce and validation, countdown with stay link, choice pages untouched, zero opens immediately.')
+
+# The button after the linked short link was deleted (stale link): no confusing errors.
+def delete(keyword):req('http://127.0.0.1:18974/__test/delete',{'keyword':keyword},'POST')
+def insert(url,keyword):req('http://127.0.0.1:18974/__test/insert',{'url':url,'keyword':keyword},'POST')
+def short_of(html):
+    m=__import__('re').search(r'id="short-url" readonly value="([^"]+)"',html);return m and m[1]
+login(True)
+_,_,html=request('spotify/track/stale',{'hmm_open':'create','nonce':'test-nonce'})
+first=short_of(html);assert first,html
+delete(first.rsplit('/',1)[1]);insert('https://example.org/filler','filler')  # the test stub would otherwise reuse the deleted keyword
+_,_,html=request('spotify/track/stale');assert 'id="create-short-url"' in html and not short_of(html)
+n=len(state()['rows'])
+_,_,html=request('spotify/track/stale',{'hmm_open':'create','nonce':'test-nonce'})
+second=short_of(html);assert second and second!=first and len(state()['rows'])==n+1,html
+assert 'Select a linked short URL' not in html
+# Stale link plus one existing short link: the button links it instead of creating another.
+delete(second.rsplit('/',1)[1]);insert(BASE+'spotify/track/stale','manual')
+n=len(state()['rows'])
+_,_,html=request('spotify/track/stale')
+assert 'id="create-short-url"' in html and 'manual' in html,'button explains it links the existing short link'
+_,_,html=request('spotify/track/stale',{'hmm_open':'create','nonce':'test-nonce'})
+assert short_of(html)==BASE+'manual' and len(state()['rows'])==n,html
+# Several existing short links: a plain explanation naming them, nothing created.
+insert(BASE+'spotify/track/multi','dup1');insert(BASE+'_/spotify:track:multi','dup2')
+n=len(state()['rows'])
+_,_,html=request('spotify/track/multi',{'hmm_open':'create','nonce':'test-nonce'})
+assert 'dup1' in html and 'dup2' in html and 'Linked short URLs' in html and len(state()['rows'])==n and not short_of(html),html
+assert 'id="create-short-url"' not in html
+login(False)
+print('Stale and duplicate short link checks passed: recreate after deletion, link a single existing link, explain several links.')

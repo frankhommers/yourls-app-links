@@ -2,7 +2,7 @@
 /*
 Plugin Name: App Links for YOURLS
 Description: Readable app links with configurable routes, native YOURLS statistics and API support.
-Version: 0.13.0
+Version: 0.13.1
 Author: App Links contributors
 */
 if (!defined('YOURLS_ABSPATH')) exit;
@@ -147,6 +147,7 @@ function hmm_open_render(string $route, ?string $sourceKeyword = null) {
     header("Content-Security-Policy: default-src 'none'; script-src 'nonce-$nonce'; style-src 'self' 'nonce-$nonce'; img-src 'self'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'");
     $target = $error = $shortUrl = $appLabel = $notice = '';
     $canCreate = false;
+    $existing = [];
     $targets = $values = [];
     try {
         if ($route==='') throw new InvalidArgumentException('This app link is not registered.');
@@ -162,21 +163,30 @@ function hmm_open_render(string $route, ?string $sourceKeyword = null) {
         try {
             $keyword=$keyword ?? hmm_open_owner($identity);
             if ($keyword===null && $create) {
-                $result=yourls_add_new_link(hmm_open_route_link($route),'','App Links');
+                $existing=array_keys(hmm_open_candidates($identity));
+                if (count($existing)===1) {
+                    // The signed-in user explicitly links the only existing short link.
+                    hmm_open_save_owners([hmm_open_identity($identity)=>(string)$existing[0]]);
+                } elseif (!$existing) {
+                    $result=yourls_add_new_link(hmm_open_route_link($route),'','App Links');
+                    if (($result['status']??'')!=='success') $notice=(string)($result['message']??'The short link could not be created.');
+                }
                 $keyword=hmm_open_owner($identity);
-                if ($keyword===null) $notice=(string)($result['message']??'The short link could not be created.');
-                else { header('Location: '.hmm_open_route_link($route), true, 303); exit; }
+                if ($keyword!==null) { header('Location: '.hmm_open_route_link($route), true, 303); exit; }
             }
             if ($keyword===null && $method==='GET') $keyword=hmm_open_auto_create($identity,$route);
         } catch (Exception $e) { yourls_do_action('hmm_open_stats_error',$e); }
         if ($keyword!==null) {
             $shortUrl=yourls_link($keyword);
             if ($method==='GET') hmm_open_count($keyword);
-        } elseif ($method!=='HEAD' && hmm_open_viewer_is_user()) $canCreate=true;
+        } elseif ($method!=='HEAD' && hmm_open_viewer_is_user()) {
+            $canCreate=true;
+            $existing=array_map('strval',array_keys(hmm_open_candidates($identity)));
+        }
     } catch (InvalidArgumentException $e) {
-        http_response_code(404); $target=''; $targets=[]; $canCreate=false; $error='This app link is unavailable. Create and manage links in the YOURLS administration.';
+        http_response_code(404); $target=''; $targets=[]; $canCreate=false; $existing=[]; $error='This app link is unavailable. Create and manage links in the YOURLS administration.';
     } catch (Exception $e) {
-        http_response_code(503); $target=''; $targets=[]; $canCreate=false; $error='This app link is temporarily unavailable.';
+        http_response_code(503); $target=''; $targets=[]; $canCreate=false; $existing=[]; $error='This app link is temporarily unavailable.';
         yourls_do_action('hmm_open_stats_error',$e);
     }
     if ($method==='HEAD') exit;

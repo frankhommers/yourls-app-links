@@ -34,6 +34,12 @@ if ($_SERVER['REQUEST_URI'] === '/__test/reset' && $_SERVER['REQUEST_METHOD'] ==
 if ($_SERVER['REQUEST_URI'] === '/__test/login' && $_SERVER['REQUEST_METHOD'] === 'POST') {
     $state['authenticated'] = ($_POST['on'] ?? '') === '1'; echo 'ok'; exit;
 }
+if ($_SERVER['REQUEST_URI'] === '/__test/delete' && $_SERVER['REQUEST_METHOD'] === 'POST') {
+    unset($state['rows'][$_POST['keyword'] ?? '']); echo 'ok'; exit;
+}
+if ($_SERVER['REQUEST_URI'] === '/__test/insert' && $_SERVER['REQUEST_METHOD'] === 'POST') {
+    yourls_insert_link_in_db($_POST['url'], $_POST['keyword']); echo 'ok'; exit;
+}
 if ($_SERVER['REQUEST_URI'] === '/__test/state') {
     header('Content-Type: application/json'); echo json_encode($state); exit;
 }

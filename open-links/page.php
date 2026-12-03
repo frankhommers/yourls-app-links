@@ -60,12 +60,16 @@
     <?php if ($canCreate && ($target || count($targets) > 1)): ?>
         <section aria-label="Short link">
             <?php if ($notice !== ''): ?><p class="error" role="alert"><?= hmm_open_escape($notice) ?></p><?php endif; ?>
-            <p>This link has no short link yet. Only you see this because you are signed in to YOURLS.</p>
+            <?php if (count($existing) > 1): ?>
+            <p>Several short links already point to this destination: <?= hmm_open_escape(implode(', ', $existing)) ?>. Choose which one counts under <a href="<?= hmm_open_escape(hmm_open_admin_url()) ?>">App Links → Linked short URLs</a>.</p>
+            <?php else: ?>
+            <p><?= $existing ? 'The short link <strong>' . hmm_open_escape($existing[0]) . '</strong> already points to this destination but is not linked to this page yet.' : 'This link has no short link yet.' ?> Only you see this because you are signed in to YOURLS.</p>
             <form method="post">
                 <?php yourls_nonce_field('hmm-open-create'); ?>
                 <input type="hidden" name="hmm_open" value="create">
-                <input class="button" type="submit" id="create-short-url" value="Create short link">
+                <input class="button" type="submit" id="create-short-url" value="<?= $existing ? 'Use this short link' : 'Create short link' ?>">
             </form>
+            <?php endif; ?>
         </section>
     <?php endif; ?>
 </main>

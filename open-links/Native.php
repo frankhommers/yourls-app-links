@@ -39,7 +39,7 @@ function hmm_open_native_add($pre, $url, $keyword='', $title='') {
         $destination=hmm_open_link($uri);
         if ($matches && !yourls_allow_duplicate_longurls()) {
             $owner=hmm_open_owner($uri);
-            if ($owner===null) return hmm_open_native_error('Select a linked short URL in App Links before reusing this destination.',409);
+            if ($owner===null) return hmm_open_native_error('Several short links already point to this destination ('.implode(', ',array_keys($matches)).'). Choose which one counts under App Links → Linked short URLs.',409);
             $destination=$matches[$owner];
         }
         $inside=true;
@@ -81,14 +81,23 @@ function hmm_open_after_edit($result, $url, $keyword, $newkeyword, $title) {
 
 function hmm_open_register_owner(string $uri,string $keyword): void {
     $id=hmm_open_identity($uri); $owners=yourls_get_option('hmm_open_owners',[]);
-    // First authenticated creation owns the readable URL. Never replace an owner
-    // merely because a duplicate was created, or because an old owner was deleted.
-    if (!isset($owners[$id])) {
+    // First authenticated creation owns the readable URL. Never replace a current owner
+    // because a duplicate was created. A deleted or changed owner is replaced only when
+    // the new keyword is the only short link for this destination.
+    if (!isset($owners[$id]) || !hmm_open_owner_is_current($id,(string)$owners[$id])) {
         $matches=hmm_open_candidates($uri);
         if (count($matches)===1 && isset($matches[$keyword])) {
             $owners[$id]=$keyword; yourls_update_option('hmm_open_owners',$owners);
         }
     }
+}
+
+/** True when the keyword still exists and points to the destination with this identity. */
+function hmm_open_owner_is_current(string $id, string $keyword): bool {
+    $row=yourls_get_keyword_infos($keyword,false);
+    if (!$row) return false;
+    try { $target=hmm_open_target((string)$row['url']); return $target!==null && hmm_open_identity($target)===$id; }
+    catch (InvalidArgumentException $e) { return false; }
 }
 
 function hmm_open_saved_rows(): array {

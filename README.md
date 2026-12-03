@@ -1,6 +1,6 @@
 # App Links for YOURLS
 
-Version **0.13.0** adds readable app destinations to the existing YOURLS shortener.
+Version **0.13.1** adds readable app destinations to the existing YOURLS shortener.
 Requires PHP 8.0+; YOURLS 1.10.6 requires PHP 8.1+.
 
 The public opening page uses the installation’s native YOURLS stylesheet.
@@ -169,7 +169,7 @@ Only plugin PHP files and this README are included. The `open-links` installatio
 directory is intentionally retained so existing installations keep their activation
 and settings after the rename to App Links.
 
-Push a version tag matching `plugin.php`, such as `v0.13.0`, to publish a GitHub
+Push a version tag matching `plugin.php`, such as `v0.13.1`, to publish a GitHub
 release after all checks pass. Branch builds also provide a downloadable workflow
 artifact. Workflows never deploy to a hosting account or access hosting credentials.
 
