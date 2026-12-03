@@ -70,4 +70,5 @@ function yourls_edit_link($url,$keyword,$newkeyword='',$title='') {
 
 function yourls_allow_duplicate_longurls() { global $state; return !empty($state['allow_duplicates']); }
 
+function yourls_admin_url($path='') { return YOURLS_SITE.'/admin/'.$path; }
 function yourls_link($keyword) { return YOURLS_SITE.'/'.$keyword; }

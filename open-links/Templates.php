@@ -18,7 +18,7 @@ final class Templates
     private static function tokens(string $template): array
     {
         if ($template === '' || strlen($template)>2048 || preg_match('/[\x00-\x20\x7f]/', $template)) throw new InvalidArgumentException('Templates must be non-empty, without spaces, and at most 2048 bytes.');
-        $tokens = preg_split('/(\[[^\[\]]*\]|\{[a-z][a-z0-9_]*(?:\.\.\.)?\})/', $template, -1, PREG_SPLIT_DELIM_CAPTURE | PREG_SPLIT_NO_EMPTY);
+        $tokens = preg_split('/(\[[^\[\]]*\]|\{[a-zA-Z][a-zA-Z0-9_]*(?:\.\.\.)?\})/', $template, -1, PREG_SPLIT_DELIM_CAPTURE | PREG_SPLIT_NO_EMPTY);
         $out=[];
         foreach ($tokens as $token) {
             if ($token[0]==='[') {
@@ -46,43 +46,109 @@ final class Templates
         return $fields;
     }
 
+    /** One definition in its canonical form; a legacy single 'uri' becomes one target. */
+    public static function normalize(array $d): array
+    {
+        $label=is_string($d['label']??null) ? $d['label'] : '';
+        $targets=[];
+        if (isset($d['targets']) && is_array($d['targets'])) {
+            foreach ($d['targets'] as $t) {
+                if (!is_array($t)) throw new InvalidArgumentException('Invalid target.');
+                $targets[]=['label'=>is_string($t['label']??null) ? $t['label'] : '', 'uri'=>is_string($t['uri']??null) ? $t['uri'] : ''];
+            }
+        } elseif (isset($d['uri'])) {
+            $own=is_string($d['target_label']??null) && trim($d['target_label'])!=='' ? $d['target_label'] : $label;
+            $targets[]=['label'=>$own, 'uri'=>is_string($d['uri']) ? $d['uri'] : ''];
+        }
+        return ['label'=>$label, 'path'=>is_string($d['path']??null) ? $d['path'] : '', 'constraints'=>$d['constraints']??[], 'targets'=>$targets];
+    }
+
+    /** Storage format: single-target apps keep the legacy 'uri' field (readable by 0.9.0). */
+    public static function store(array $n): array
+    {
+        if (count($n['targets'])===1) {
+            $t=$n['targets'][0];
+            // 0.9.0 ignores target_label; it keeps the label when a second target is added later.
+            return ['label'=>$n['label'], 'path'=>$n['path'], 'uri'=>$t['uri'], 'constraints'=>$n['constraints']]
+                + (trim($t['label'])!=='' && trim($t['label'])!==$n['label'] ? ['target_label'=>trim($t['label'])] : []);
+        }
+        return ['label'=>$n['label'], 'path'=>$n['path'], 'targets'=>array_values($n['targets']), 'constraints'=>$n['constraints']];
+    }
+
+    /** Validate one URI template; returns its tokens, fields, scheme and (for https) fixed origin. */
+    private static function compileTarget(string $uri): array
+    {
+        if (trim($uri)==='') throw new InvalidArgumentException('Each app needs a label, path template and URI template.');
+        if (!preg_match('/^([a-z][a-z0-9+.-]*):/',$uri,$m) || in_array($m[1],['javascript','data','vbscript','file','http','about','chrome','app-links'],true)) throw new InvalidArgumentException('Use an allowed, fixed app scheme in the URI template. Web addresses must use https.');
+        $origin=null;
+        if ($m[1]==='https') {
+            // Web templates are only safe with a fixed host: they can never redirect elsewhere.
+            if (!preg_match('#^https://((?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63})(:[0-9]{1,5})?/#D',$uri,$hm)) throw new InvalidArgumentException('An https URI template needs a fixed, lowercase host followed by a path, for example https://www.example.com/item/{id}.html.');
+            $origin='https://'.$hm[1].($hm[2]??'');
+        }
+        if (preg_match('/\}\{/', $uri)) throw new InvalidArgumentException('Separate URI placeholders with a delimiter.');
+        $queryParts=explode('?', $uri,2);
+        if (str_contains($queryParts[0],'[') || str_contains($queryParts[0],']')) throw new InvalidArgumentException('Optional URI blocks are supported only for query parameters.');
+        if (isset($queryParts[1])) {
+            if (str_contains($queryParts[1],'...') || str_contains($queryParts[1],'#') || str_contains($queryParts[1],'?')) throw new InvalidArgumentException('Use scalar placeholders in URI query values, without fragments.');
+            $query=preg_replace('/\[(&[a-zA-Z0-9_-]+=\{[a-zA-Z][a-zA-Z0-9_]*\})\]/','$1',$queryParts[1]);
+            $keys=[];
+            foreach (explode('&',$query) as $pair) {
+                if (!preg_match('/^([a-zA-Z0-9_-]+)=(?:\{[a-zA-Z][a-zA-Z0-9_]*\}|[a-zA-Z0-9%_.~-]*)$/D',$pair,$qm) || isset($keys[$qm[1]])) throw new InvalidArgumentException('Query parameters need unique fixed keys and one placeholder or literal value. Optional parameters use [&key={name}].');
+                $keys[$qm[1]]=true;
+            }
+        }
+        $tokens=self::tokens($uri);
+        $fields=self::fields($tokens);
+        foreach (array_keys($fields) as $name) if (strlen($name)>32) throw new InvalidArgumentException('Placeholder names must be at most 32 characters.');
+        return ['tokens'=>$tokens,'fields'=>$fields,'scheme'=>$m[1],'origin'=>$origin];
+    }
+
     public static function compile(array $definitions): array
     {
         if (!$definitions || count($definitions)>50) throw new InvalidArgumentException('Configure between 1 and 50 apps.');
         $apps=[];
-        foreach ($definitions as $key=>$d) {
-            if (!is_string($key) || !preg_match('/^[a-z][a-z0-9_-]{0,39}$/D',$key) || !is_array($d)) throw new InvalidArgumentException('App keys must start with a letter and contain only lowercase letters, numbers, underscores or hyphens.');
-            foreach (['label','path','uri'] as $field) if (!isset($d[$field]) || !is_string($d[$field]) || trim($d[$field])==='') throw new InvalidArgumentException('Each app needs a label, path template and URI template.');
+        foreach ($definitions as $key=>$raw) {
+            if (!is_string($key) || !preg_match('/^[a-z][a-z0-9_-]{0,39}$/D',$key) || !is_array($raw)) throw new InvalidArgumentException('App keys must start with a letter and contain only lowercase letters, numbers, underscores or hyphens.');
+            $d=self::normalize($raw);
+            if (trim($d['label'])==='' || trim($d['path'])==='' || !$d['targets']) throw new InvalidArgumentException('Each app needs a label, path template and URI template.');
             if (strlen($d['label'])>100) throw new InvalidArgumentException('App labels must be at most 100 bytes.');
-            if (!preg_match('/^([a-z][a-z0-9+.-]*):/',$d['uri'],$m) || in_array($m[1],['javascript','data','vbscript','file','http','https','about','chrome'],true)) throw new InvalidArgumentException('Use an allowed, fixed app scheme in the URI template.');
+            if (count($d['targets'])>10) throw new InvalidArgumentException('Use at most 10 targets per app.');
             if (strpbrk($d['path'],'?#\\')!==false || str_starts_with($d['path'],'/') || str_ends_with($d['path'],'/')) throw new InvalidArgumentException('Path templates are relative paths without queries or fragments.');
             // Keep path matching unambiguous: whole segments, one optional tail,
             // and a multi-segment placeholder only at the very end.
-            $segment='(?:[A-Za-z0-9_~-]+|\{[a-z][a-z0-9_]*\})';
-            $tail='\{[a-z][a-z0-9_]*\.\.\.\}';
+            $segment='(?:[A-Za-z0-9_~-]+|\{[a-zA-Z][a-zA-Z0-9_]*\})';
+            $tail='\{[a-zA-Z][a-zA-Z0-9_]*\.\.\.\}';
             if (!preg_match('#^(?:'.$segment.'/)*(?:'.$segment.'|'.$tail.')(?:\[/(?:'.$segment.'|'.$tail.')\])?$#D', $d['path'])) {
                 throw new InvalidArgumentException('Use whole path segments, with {name...} only at the end and at most one optional trailing segment.');
             }
-            if (preg_match('/\{[a-z][a-z0-9_]*\.\.\.\}.*\[/', $d['path'])) throw new InvalidArgumentException('A multi-segment placeholder must be last.');
-            if (preg_match('/\}\{/', $d['uri'])) throw new InvalidArgumentException('Separate URI placeholders with a delimiter.');
-            $queryParts=explode('?', $d['uri'],2);
-            if (str_contains($queryParts[0],'[') || str_contains($queryParts[0],']')) throw new InvalidArgumentException('Optional URI blocks are supported only for query parameters.');
-            if (isset($queryParts[1])) {
-                if (str_contains($queryParts[1],'...') || str_contains($queryParts[1],'#') || str_contains($queryParts[1],'?')) throw new InvalidArgumentException('Use scalar placeholders in URI query values, without fragments.');
-                $query=preg_replace('/\[(&[a-zA-Z0-9_-]+=\{[a-z][a-z0-9_]*\})\]/','$1',$queryParts[1]);
-                $keys=[];
-                foreach (explode('&',$query) as $pair) {
-                    if (!preg_match('/^([a-zA-Z0-9_-]+)=(?:\{[a-z][a-z0-9_]*\}|[a-zA-Z0-9%_.~-]*)$/D',$pair,$qm) || isset($keys[$qm[1]])) throw new InvalidArgumentException('Query parameters need unique fixed keys and one placeholder or literal value. Optional parameters use [&key={name}].');
-                    $keys[$qm[1]]=true;
-                }
-            }
-            $path=self::tokens($d['path']); $uri=self::tokens($d['uri']);
-            $pf=self::fields($path); $uf=self::fields($uri);
-            foreach (array_keys($pf + $uf) as $name) if (strlen($name)>32) throw new InvalidArgumentException('Placeholder names must be at most 32 characters.');
+            if (preg_match('/\{[a-zA-Z][a-zA-Z0-9_]*\.\.\.\}.*\[/', $d['path'])) throw new InvalidArgumentException('A multi-segment placeholder must be last.');
+            $path=self::tokens($d['path']);
+            $pf=self::fields($path);
+            foreach (array_keys($pf) as $name) if (strlen($name)>32) throw new InvalidArgumentException('Placeholder names must be at most 32 characters.');
+            if (!$pf) throw new InvalidArgumentException('Both templates must contain the same placeholders.');
             if (count($pf)>16) throw new InvalidArgumentException('Use at most 16 placeholders per app.');
-            if (!$pf || array_diff_key($pf,$uf) || array_diff_key($uf,$pf)) throw new InvalidArgumentException('Both templates must contain the same placeholders.');
-            foreach ($pf as $name=>$f) if ($f['optional']!==$uf[$name]['optional']) throw new InvalidArgumentException('Optional placeholders must be optional in both templates.');
-            $constraints=$d['constraints']??[];
+            $several=count($d['targets'])>1;
+            $targets=[]; $labels=[]; $exact=!$several;
+            foreach ($d['targets'] as $t) {
+                $c=self::compileTarget($t['uri']);
+                $uf=$c['fields'];
+                if (array_diff_key($uf,$pf)) throw new InvalidArgumentException($several ? 'A target may only use placeholders from the path template.' : 'Both templates must contain the same placeholders.');
+                if (!$several) {
+                    // One target that uses every path placeholder: today's single-destination app.
+                    if (array_diff_key($pf,$uf)) $exact=false;
+                    else foreach ($pf as $name=>$f) if ($f['optional']!==$uf[$name]['optional']) throw new InvalidArgumentException('Optional placeholders must be optional in both templates.');
+                } else {
+                    $label=trim($t['label']);
+                    if ($label==='' || strlen($label)>100) throw new InvalidArgumentException('Each target needs a label of at most 100 bytes.');
+                    if (isset($labels[$label])) throw new InvalidArgumentException('Each target label must be unique within the app.');
+                    $labels[$label]=true;
+                }
+                $targets[]=['label'=>$several ? trim($t['label']) : $d['label'], 'uri'=>$t['uri']]+$c;
+            }
+            // Route identity for several targets, or one target that ignores part of the path.
+            $multi=!$exact;
+            $constraints=$d['constraints'];
             if (!is_array($constraints) || array_diff_key($constraints,$pf)) throw new InvalidArgumentException('Constraints must refer to existing placeholders.');
             foreach ($constraints as $rule) {
                 if (is_array($rule)) {
@@ -90,20 +156,57 @@ final class Templates
                     foreach ($rule as $v) if (!is_string($v) || $v==='') throw new InvalidArgumentException('Allowed values must be non-empty strings.');
                 } elseif (!in_array($rule,['alphanumeric','file_path'],true)) throw new InvalidArgumentException('Constraint must be an allowed-values list, alphanumeric, or file_path.');
             }
-            $apps[$key]=['label'=>$d['label'],'scheme'=>$m[1],'pattern'=>$key.'/'.$d['path'],'path_template'=>$d['path'],'uri_template'=>$d['uri'],'constraints'=>$constraints,
-                'decode'=>static function(string $input) use($path,$uri,$constraints): string {
-                    $values=self::match($path,$input,false);
-                    if ($values===null) throw new InvalidArgumentException('The link does not match this app’s path template.');
-                    self::check($values,$constraints);
-                    return self::render($uri,$values);
+            $values=static function(string $input) use($path,$constraints): array {
+                $values=self::match($path,$input,false);
+                if ($values===null) throw new InvalidArgumentException('The link does not match this app’s path template.');
+                self::check($values,$constraints);
+                return $values;
+            };
+            $render=static function(array $values) use($targets): array {
+                $out=[];
+                foreach ($targets as $t) {
+                    // A target is visible only when all its required placeholders have values.
+                    $required=array_keys(array_filter($t['fields'], static fn($f)=>!$f['optional']));
+                    if (array_diff($required,array_keys($values))) continue;
+                    $out[]=['label'=>$t['label'],'uri'=>self::render($t['tokens'],$values)];
+                }
+                return $out;
+            };
+            $first=$targets[0];
+            $apps[$key]=['label'=>$d['label'],'scheme'=>$first['scheme'],'origin'=>$first['origin'],'pattern'=>$key.'/'.$d['path'],'path_template'=>$d['path'],'uri_template'=>$first['uri'],'constraints'=>$constraints,
+                'targets'=>array_map(static fn($t)=>['label'=>$t['label'],'uri_template'=>$t['uri'],'scheme'=>$t['scheme'],'origin'=>$t['origin']],$targets),
+                'schemes'=>array_values(array_unique(array_column($targets,'scheme'))),
+                'multi'=>$multi,
+                'values'=>$values,
+                'render'=>$render,
+                'canonical'=>static fn(array $values): string => self::render($path,$values),
+                'decode'=>static function(string $input) use($values,$render): string {
+                    $visible=$render($values($input));
+                    if (!$visible) throw new InvalidArgumentException('The link does not match this app’s path template.');
+                    return $visible[0]['uri'];
                 },
-                'encode'=>static function(string $input) use($path,$uri,$constraints): ?string {
-                    $values=self::match($uri,$input,true);
-                    if ($values===null) return null;
-                    self::check($values,$constraints);
-                    $result=self::render($path,$values);
-                    if (self::match($path,$result,false)!=$values) return null;
-                    return $result;
+                'encode'=>static function(string $input) use($path,$targets,$constraints): ?string {
+                    foreach ($targets as $t) {
+                        $values=self::match($t['tokens'],$input,true);
+                        if ($values===null) continue;
+                        self::check($values,$constraints);
+                        try { $result=self::render($path,$values); }
+                        catch (InvalidArgumentException $e) { continue; } // Partial: a required path value is missing.
+                        if (self::match($path,$result,false)==$values) return $result;
+                    }
+                    return null;
+                },
+                'web_match'=>static function(string $input) use($targets,$constraints): bool {
+                    foreach ($targets as $t) {
+                        if ($t['scheme']!=='https' || strpos($input,$t['origin'].'/')!==0) continue;
+                        try {
+                            $values=self::match($t['tokens'],$input,true);
+                            if ($values===null) continue;
+                            self::check($values,$constraints);
+                            return true;
+                        } catch (InvalidArgumentException $e) { continue; }
+                    }
+                    return false;
                 }];
         }
         return $apps;

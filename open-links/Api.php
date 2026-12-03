@@ -16,7 +16,10 @@ function hmm_open_api_convert(): array {
     if (yourls_is_valid_user()!==true) return hmm_open_native_error('Authentication required.',403);
     try {
         $uri = trim(hmm_open_input($_REQUEST, 'uri'));
-        $url = hmm_open_link($uri);
+        // Same rule as native creation: partial https matches are not app links.
+        $target = hmm_open_router()->appLink($uri);
+        if ($target === null) throw new \InvalidArgumentException('This URI is not a link for a registered app.');
+        $url = hmm_open_link($target);
         return ['status' => 'success', 'statusCode' => 200, 'uri' => $uri, 'url' => $url, 'simple' => $url];
     } catch (\InvalidArgumentException $e) {
         return hmm_open_api_error($e->getMessage());
@@ -37,11 +40,13 @@ function hmm_open_api_resolve(): array {
         $match = hmm_open_match($request);
         if ($match === null || $match['route'] === '') throw new \InvalidArgumentException('This URL is not an active app link.');
         $router = hmm_open_router();
-        $uri = $router->resolve($match['route']);
-        if ($fragment !== null && strpos($match['route'], '_/') === 0 && strpos($uri, '#') === false) {
+        $targets = $router->targets($match['route']);
+        $uri = $targets[0]['uri'];
+        if (count($targets) === 1 && $fragment !== null && strpos($match['route'], '_/') === 0 && strpos($uri, '#') === false) {
             $uri = $router->validateUri($uri . '#' . $fragment);
+            $targets[0]['uri'] = $uri;
         }
-        return ['status' => 'success', 'statusCode' => 200, 'url' => $url, 'uri' => $uri, 'simple' => $uri];
+        return ['status' => 'success', 'statusCode' => 200, 'url' => $url, 'uri' => $uri, 'targets' => $targets, 'simple' => $uri];
     } catch (\InvalidArgumentException $e) {
         return hmm_open_api_error($e->getMessage());
     }
@@ -51,7 +56,8 @@ function hmm_open_api_apps(): array {
     if (yourls_is_valid_user()!==true) return hmm_open_native_error('Authentication required.',403);
     $apps = [];
     foreach (hmm_open_apps() as $key => $definition) {
-        $apps[] = ['key' => $key, 'label' => $definition['label'], 'scheme' => $definition['scheme'], 'pattern' => $definition['pattern'] ?? null, 'path_template' => $definition['path_template'] ?? null, 'uri_template' => $definition['uri_template'] ?? null, 'constraints' => $definition['constraints'] ?? null];
+        $apps[] = ['key' => $key, 'label' => $definition['label'], 'scheme' => $definition['scheme'], 'pattern' => $definition['pattern'] ?? null, 'path_template' => $definition['path_template'] ?? null, 'uri_template' => $definition['uri_template'] ?? null, 'constraints' => $definition['constraints'] ?? null,
+            'targets' => array_map(static fn($t) => ['label' => $t['label'], 'uri_template' => $t['uri_template']], $definition['targets'] ?? [])];
     }
     return ['status' => 'success', 'statusCode' => 200, 'apps' => $apps, 'routes' => hmm_open_routes(), 'gateway' => hmm_open_base(), 'simple' => implode(', ', array_column($apps, 'key'))];
 }

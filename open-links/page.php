@@ -21,26 +21,38 @@
         .open-links a:focus-visible,.open-links input:focus-visible {outline:2px solid #2a85b3;outline-offset:3px}
         .open-links .error {color:#a00}
         #copy-status {min-height:1.6em}
+        .open-links ul.targets {list-style:none;margin:16px 0 0;padding:0}
+        .open-links ul.targets li {margin:0 0 14px}
+        .open-links ul.targets a.button {font-size:13px;padding:10px 16px;margin-bottom:4px}
+        .open-links .values {color:#595441}
     </style>
 </head>
 <body class="open-links">
 <div id="wrap">
     <main>
-    <?php if ($target): ?>
+    <?php if (count($targets) > 1): ?>
+        <h2><?= hmm_open_escape($appLabel) ?></h2>
+        <p class="values"><?= hmm_open_escape(implode(' · ', array_map(static fn($k, $v) => $k . ' ' . $v, array_keys($values), $values))) ?></p>
+        <ul class="targets">
+        <?php foreach ($targets as $t): ?>
+            <li><a class="button" href="<?= hmm_open_escape($t['uri']) ?>"><?= hmm_open_escape($t['label']) ?></a><br><code><?= hmm_open_escape($t['uri']) ?></code></li>
+        <?php endforeach; ?>
+        </ul>
+    <?php elseif ($target): ?>
         <p>Your browser may ask for permission. If nothing happens, use the button below.</p>
         <a class="button" id="launch" href="<?= hmm_open_escape($target) ?>">Open in app</a>
         <p><code id="destination"><?= hmm_open_escape($target) ?></code></p>
-        <?php if ($shortUrl !== ''): ?>
+    <?php else: ?>
+        <h2>Link unavailable</h2>
+        <p class="error" role="alert"><?= hmm_open_escape($error) ?></p>
+    <?php endif; ?>
+    <?php if (($target || count($targets) > 1) && $shortUrl !== ''): ?>
         <section aria-label="Short link">
             <label for="short-url">Short link</label>
             <input class="text" id="short-url" readonly value="<?= hmm_open_escape($shortUrl) ?>" spellcheck="false">
             <br><input class="button" type="button" id="copy-short-url" value="Copy link">
             <p id="copy-status" role="status" aria-live="polite"></p>
         </section>
-        <?php endif; ?>
-    <?php else: ?>
-        <h2>Link unavailable</h2>
-        <p class="error" role="alert"><?= hmm_open_escape($error) ?></p>
     <?php endif; ?>
 </main>
 </div>

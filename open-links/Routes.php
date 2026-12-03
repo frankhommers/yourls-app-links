@@ -44,15 +44,3 @@ function hmm_open_roots(): array {
     $config = hmm_open_routes();
     return array_merge($config['gateways'], array_values($config['direct']));
 }
-
-function hmm_open_routes_form(): void {
-    $config = hmm_open_routes();
-    echo '<h3>Gateways</h3><p>Gateways support both readable and raw app links. A direct app route removes the gateway prefix: <code>/obsidian/MyVault/Inbox.md</code>.</p>';
-    echo '<form method="post">';
-    yourls_nonce_field('hmm-open-settings');
-    echo '<input type="hidden" name="operation" value="routes">';
-    echo '<p><label>Gateways (comma-separated) <input name="gateways" required value="' . hmm_open_escape(implode(', ', $config['gateways'])) . '"></label></p>';
-    echo '<p><label>Preferred gateway for new links <input name="primary" required value="' . hmm_open_escape($config['primary']) . '"></label></p>';
-    echo '<p>Removing or renaming a route breaks existing links that use it. Keep old gateways in the list to preserve those links.</p>';
-    echo '<button type="submit">Save routes</button></form>';
-}

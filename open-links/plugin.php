@@ -2,7 +2,7 @@
 /*
 Plugin Name: App Links for YOURLS
 Description: Readable app links with configurable routes, native YOURLS statistics and API support.
-Version: 0.8.4
+Version: 0.10.0
 Author: App Links contributors
 */
 if (!defined('YOURLS_ABSPATH')) exit;
@@ -13,6 +13,7 @@ require_once __DIR__ . '/Apps.php';
 require_once __DIR__ . '/Api.php';
 require_once __DIR__ . '/Native.php';
 require_once __DIR__ . '/Auto.php';
+require_once __DIR__ . '/Admin.php';
 yourls_add_filter('shunt_check_IP_flood','hmm_open_auto_flood');
 
 yourls_add_action('pre_load_template', 'hmm_open_route');
@@ -87,9 +88,12 @@ function hmm_open_short_redirect($args) {
     try {
         $uri=hmm_open_target($url);
         if ($uri===null) return;
-        hmm_open_render('_/'.rawurlencode($uri), (string)$keyword);
+        // Multi-target links render their readable route; single URIs keep the lossless raw form.
+        $route=stripos($uri,\HmmOpen\Router::MARKER)===0 ? hmm_open_router()->simplify($uri) : '_/'.rawurlencode($uri);
+        hmm_open_render($route, (string)$keyword);
     } catch (InvalidArgumentException $e) {
-        if (in_array(strtolower((string)parse_url($url,PHP_URL_SCHEME)),array_column(hmm_open_apps(),'scheme'),true)) hmm_open_render('!invalid');
+        $scheme=strtolower((string)parse_url($url,PHP_URL_SCHEME));
+        if (!in_array($scheme,['http','https'],true) && in_array($scheme,array_column(hmm_open_apps(),'scheme'),true)) hmm_open_render('!invalid');
         // Never pass a malformed local app URL on to a second redirect/count.
         if (strpos($url,rtrim(YOURLS_SITE,'/').'/')===0 && hmm_open_match(substr($url,strlen(rtrim(YOURLS_SITE,'/'))))!==null) hmm_open_render('!invalid');
     }
@@ -118,75 +122,34 @@ function hmm_open_render(string $route, ?string $sourceKeyword = null) {
     header('X-Content-Type-Options: nosniff');
     header('X-Robots-Tag: noindex, nofollow');
     header("Content-Security-Policy: default-src 'none'; script-src 'nonce-$nonce'; style-src 'self' 'nonce-$nonce'; img-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'");
-    $target = $error = $shortUrl = '';
+    $target = $error = $shortUrl = $appLabel = '';
+    $targets = $values = [];
     try {
         if ($route==='') throw new InvalidArgumentException('This app link is not registered.');
-        $target=hmm_open_router()->resolve($route);
+        $router=hmm_open_router();
+        $identity=$router->resolve($route);
+        $targets=$router->targets($route);
+        if (count($targets)===1) $target=$targets[0]['uri'];
+        else {
+            $values=$router->values($route);
+            $appLabel=(string)(hmm_open_apps()[explode('/',substr($identity,strlen(\HmmOpen\Router::MARKER)),2)[0]]['label']??'');
+        }
         $keyword=$sourceKeyword;
         try {
-            $keyword=$keyword ?? hmm_open_owner($target);
-            if ($keyword===null && $method==='GET') $keyword=hmm_open_auto_create($target);
+            $keyword=$keyword ?? hmm_open_owner($identity);
+            if ($keyword===null && $method==='GET') $keyword=hmm_open_auto_create($identity);
         } catch (Exception $e) { yourls_do_action('hmm_open_stats_error',$e); }
         if ($keyword!==null) {
             $shortUrl=yourls_link($keyword);
             if ($method==='GET') hmm_open_count($keyword);
         }
     } catch (InvalidArgumentException $e) {
-        http_response_code(404); $target=''; $error='This app link is unavailable. Create and manage links in the YOURLS administration.';
+        http_response_code(404); $target=''; $targets=[]; $error='This app link is unavailable. Create and manage links in the YOURLS administration.';
     } catch (Exception $e) {
-        http_response_code(503); $target=''; $error='This app link is temporarily unavailable.';
+        http_response_code(503); $target=''; $targets=[]; $error='This app link is temporarily unavailable.';
         yourls_do_action('hmm_open_stats_error',$e);
     }
     if ($method==='HEAD') exit;
     require __DIR__ . '/page.php';
     exit;
-}
-
-function hmm_open_admin() {
-    $message = $error = '';
-    $submittedApps = null;
-    if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST') {
-        yourls_verify_nonce('hmm-open-settings');
-        try {
-            if (hmm_open_input($_POST, 'operation') === 'routes') {
-                $config = hmm_open_validate_routes([
-                    'gateways' => array_values(array_filter(array_map('trim', explode(',', hmm_open_input($_POST, 'gateways'))), static fn($s) => $s !== '')),
-                    'primary' => trim(hmm_open_input($_POST, 'primary')),
-                    'direct' => hmm_open_routes()['direct'], 'prefer_direct' => hmm_open_routes()['prefer_direct'],
-                ]);
-                foreach (array_merge($config['gateways'], array_values($config['direct'])) as $root) {
-                    if (yourls_keyword_is_taken($root) || yourls_is_page($root)) throw new InvalidArgumentException('The route ' . $root . ' is already used by a short link or page.');
-                }
-                yourls_update_option('hmm_open_routes', $config);
-                $message = 'URL routes saved.';
-            } elseif (hmm_open_input($_POST, 'operation') === 'templates') {
-                $submittedApps = is_array($_POST['apps'] ?? null) ? $_POST['apps'] : [];
-                hmm_open_save_templates($submittedApps, hmm_open_input($_POST, 'prefer_direct') === '1');
-                $submittedApps = null;
-                $message = 'App registrations saved.';
-            } elseif (hmm_open_input($_POST, 'operation') === 'auto') {
-                yourls_update_option('hmm_open_auto_create',hmm_open_input($_POST,'auto_create')==='1');
-                $message='Automatic creation settings saved.';
-            } elseif (hmm_open_input($_POST, 'operation') === 'owners') {
-                hmm_open_save_owners(is_array($_POST['owners']??null)?$_POST['owners']:[]);
-                $message='Linked short URLs saved.';
-            }
-        } catch (\InvalidArgumentException | \JsonException $e) {
-            $error = $e->getMessage();
-        }
-    }
-    echo '<h2>App Links</h2><p>Paste an app URI into the normal YOURLS URL field or use the authenticated shorturl API. YOURLS creates and manages the short link; its stored destination is the readable app URL.</p>';
-    echo '<p>Short-link visits count once against that keyword. Readable URL visits count once against their linked short URL, if available. Automatic creation is optional and off by default. HEAD requests do not count.</p>';
-    foreach (hmm_open_roots() as $root) {
-        if (yourls_keyword_is_taken($root) || yourls_is_page($root)) {
-            echo '<p><strong>A short link or page already uses the name ' . hmm_open_escape($root) . '. Move it before enabling this route.</strong></p>';
-        }
-    }
-    if ($message) echo '<p role="status">' . hmm_open_escape($message) . '</p>';
-    if ($error) echo '<p role="alert">' . hmm_open_escape($error) . '</p>';
-    hmm_open_auto_form();
-    hmm_open_routes_form();
-    hmm_open_templates_form($submittedApps);
-    echo '<p>API at <code>yourls-api.php</code>: <code>open-convert</code> with <code>uri</code>, <code>open-resolve</code> with <code>url</code>, and <code>open-apps</code>. Use standard YOURLS authentication. These actions use the saved transformations and do not create short links or count visits.</p>';
-    hmm_open_owner_form();
 }

@@ -36,9 +36,3 @@ function hmm_open_auto_flood($pre,string $ip='') {
     if ($last && time()-strtotime($last)<=$delay) throw new RuntimeException('Automatic short-link creation was rate limited.');
     return true;
 }
-
-function hmm_open_auto_form(): void {
-    echo '<h3>Unregistered app URLs</h3><p>Valid app URLs always open. Without a linked short URL, visits are not counted unless automatic creation is enabled.</p><form method="post">';
-    yourls_nonce_field('hmm-open-settings');
-    echo '<input type="hidden" name="operation" value="auto"><p><label><input type="checkbox" name="auto_create" value="1"'.(hmm_open_auto_enabled()?' checked':'').'> Automatically create a short link for unregistered app URLs</label></p><p>Off by default. When enabled, public GET visits may create a native YOURLS short link and count the first visit. HEAD requests never create links. Existing ambiguous links are not duplicated.</p><button type="submit">Save automatic creation</button></form>';
-}

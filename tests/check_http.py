@@ -64,22 +64,75 @@ status,_,html=request('spotify/track/prospective');assert status==200 and 'id="s
 assert state()==before
 # Settings and custom app registration still work, with automatic direct routes.
 _,_,body=api('open-apps');data=json.loads(body)
-fields={'operation':'templates','nonce':'test-nonce','prefer_direct':'1'}
-apps=data['apps']+[{'key':'example','label':'Example','path_template':'{workspace}/{item...}','uri_template':'example://open?space={workspace}&item={item}','constraints':{}}]
-for i,a in enumerate(apps):
-    for k,v in {'key':a['key'],'label':a['label'],'path':a['path_template'],'uri':a['uri_template'],'constraints':json.dumps(a['constraints']),'direct':''}.items():fields[f'apps[{i}][{k}]']=v
+fields={'operation':'app-save','nonce':'test-nonce','original':'','app[key]':'example','app[label]':'Example','app[direct]':'','app[path]':'{workspace}/{item...}','app[uri]':'example://open?space={workspace}&item={item}','app[constraints]':''}
 assert configure({k:v for k,v in fields.items() if k!='nonce'})[0]==403
-assert 'App registrations saved.' in configure(fields)[2]
+assert 'App “example” saved.' in configure(fields)[2]
 assert api('shorturl',url='example://open?space=Team&item=Folder%2FNote',keyword='custom')[0]==200
 assert request('example/Team/Folder/Note')[0]==200
+edit=fields|{'original':'example'}
 before=state()['options']
-assert 'unique name' in configure(fields|{'apps[3][direct]':'_'})[2]
+assert 'unique name' in configure(edit|{'app[direct]':'_'})[2]
 assert state()['options']==before
-assert 'already used' in configure(fields|{'apps[3][direct]':'inbox'})[2]
+html=configure(edit|{'app[direct]':'inbox'})[2]
+assert 'Not saved:' in html and 'already used' in html and 'value="inbox"' in html
 assert state()['options']==before
-settings={'operation':'routes','nonce':'test-nonce','gateways':'go, _','primary':'go'}
-assert 'URL routes saved.' in configure(settings)[2]
-assert state()['options']['hmm_open_routes']['direct']==before['hmm_open_routes']['direct']
+# A rejected template keeps the edit form with the submitted values.
+html=configure(fields|{'app[key]':'webby','app[uri]':'https://{workspace}.example/{item}'})[2]
+assert 'Not saved:' in html and 'name="app[targets][0][uri]" value="https://{workspace}.example/{item}"' in html and 'webby' in html
+assert state()['options']==before
+# Fixed-host https templates: only exact matches become app links.
+ali={'operation':'app-save','nonce':'test-nonce','original':'','app[key]':'aliexpress','app[label]':'AliExpress','app[direct]':'','app[path]':'{id}','app[uri]':'https://www.aliexpress.com/item/{id}.html','app[constraints]':'{"id":"alphanumeric"}'}
+assert 'App “aliexpress” saved.' in configure(ali)[2]
+status,_,body=api('shorturl',url='https://www.aliexpress.com/item/1005006.html',keyword='ali')
+assert status==200 and json.loads(body)['appurl']==BASE+'aliexpress/1005006',body
+status,_,body=request('aliexpress/1005006');assert status==200 and 'href="https://www.aliexpress.com/item/1005006.html"' in body
+assert state()['rows']['ali']['clicks']==1
+status,_,body=api('shorturl',url='https://example.org/page',keyword='web')
+assert status==200 and 'appurl' not in json.loads(body) and state()['rows']['web']['url']=='https://example.org/page'
+status,_,body=api('shorturl',url='https://www.aliexpress.com/item/1005006.html?spm=x',keyword='aliq')
+assert status==200 and state()['rows']['aliq']['url']=='https://www.aliexpress.com/item/1005006.html?spm=x'
+for path in ['_/https://evil.example/','_/https%3A%2F%2Fevil.example%2F','_/https://www.aliexpress.com/other','_/http://www.aliexpress.com/item/1.html']:
+    assert request(path)[0]==404,path
+assert request('_/https://www.aliexpress.com/item/77.html')[0]==200
+assert 'cannot point to this YOURLS' in configure(ali|{'app[key]':'self','app[uri]':'https://127.0.0.1/{id}'})[2] or 'fixed, lowercase host' in configure(ali|{'app[key]':'self','app[uri]':'https://127.0.0.1/{id}'})[2]
+status,_,html=configure({'operation':'app-delete','nonce':'test-nonce','original':'aliexpress'})
+assert 'App “aliexpress” removed.' in html and 'aliexpress' not in state()['options']['hmm_open_templates']
+# Multi-target apps (Task 3).
+ORDER='https://www.aliexpress.com/p/order/detail.html?orderId='
+multi={'operation':'app-save','nonce':'test-nonce','original':'','app[key]':'ali2','app[label]':'AliExpress','app[direct]':'','app[path]':'{orderId}[/{productId}]','app[constraints]':'',
+  'app[targets][0][label]':'Order <b>x</b>','app[targets][0][uri]':ORDER+'{orderId}',
+  'app[targets][1][label]':'Product','app[targets][1][uri]':'https://www.aliexpress.com/item/{productId}.html',
+  'app[targets][2][label]':'','app[targets][2][uri]':''}
+before=state()['options']
+html=configure(multi|{'app[targets][1][label]':'Order <b>x</b>'})[2]
+assert 'Not saved:' in html and 'value="https://www.aliexpress.com/item/{productId}.html"' in html and state()['options']==before
+assert 'App “ali2” saved.' in configure(multi)[2]
+assert len(state()['options']['hmm_open_templates']['ali2']['targets'])==2
+status,_,body=request('ali2/8123/1005')
+assert status==200 and f'href="{ORDER}8123"' in body and 'href="https://www.aliexpress.com/item/1005.html"' in body,body
+assert 'Order &lt;b&gt;x&lt;/b&gt;' in body and '<b>x</b>' not in body and 'id="launch"' not in body
+status,_,body=request('ali2/8123')
+assert status==200 and 'id="launch"' in body and f'href="{ORDER}8123"' in body
+status,_,body=request('ali2/8%228/1')
+assert status==200 and f'href="{ORDER}8%228"' in body and '8"8' not in body
+for path in ['ali2/8123/','_/app-links:ali2/8123','_/app-links%3Aali2%2F8123','ali2/']:
+    assert request(path)[0]==404,path
+status,_,body=api('shorturl',url=ORDER+'777',keyword='ord')
+assert status==200 and json.loads(body)['appurl']==BASE+'ali2/777',body
+assert request('ali2/777')[0]==200 and state()['rows']['ord']['clicks']==1
+status,_,body=request('ord');assert status==200 and f'href="{ORDER}777"' in body and state()['rows']['ord']['clicks']==2
+status,_,body=api('shorturl',url='https://www.aliexpress.com/item/55.html',keyword='prod')
+assert status==200 and 'appurl' not in json.loads(body) and state()['rows']['prod']['url']=='https://www.aliexpress.com/item/55.html'
+data=json.loads(api('open-resolve',url=BASE+'ali2/1/2')[2])
+assert data['uri']==ORDER+'1' and [t['label'] for t in data['targets']]==['Order <b>x</b>','Product'],data
+apps={a['key']:a for a in json.loads(api('open-apps')[2])['apps']}
+assert len(apps['ali2']['targets'])==2 and apps['ali2']['uri_template']==ORDER+'{orderId}'
+# Removing a target leaves a single-target app stored in the legacy format.
+assert 'App “ali3” saved.' in configure(multi|{'app[key]':'ali3','app[path]':'{orderId}','app[targets][1][remove]':'1','app[targets][1][uri]':'https://www.aliexpress.com/item/{orderId}.html'})[2]
+stored=state()['options']['hmm_open_templates']['ali3'];assert 'uri' in stored and 'targets' not in stored,stored
+settings={'operation':'routes','nonce':'test-nonce','gateways':'go, _','primary':'go','prefer_direct':'1'}
+assert 'Routes saved.' in configure(settings)[2]
+assert state()['options']['hmm_open_routes']['direct']==state()['options']['hmm_open_routes']['direct'] and 'example' in state()['options']['hmm_open_routes']['direct']
 assert request('go/example/Team/Folder/Note')[0]==200
 # Special URI options and fragments survive the encoded link without public editing.
 uri='obsidian://open?vault=Team&file=Note&newpane=true#Heading'
@@ -108,6 +161,10 @@ status,_,html=request('spotify/track/auto123')
 assert f'value="{BASE}{key}"' in html
 assert state()['rows'][key]['clicks']==2 and len(state()['rows'])==len(before['rows'])+1
 assert request('yourls-api.php',{'action':'shorturl','url':'spotify:track:blocked'})[0]==403
+before=state()
+status,_,html=request('ali2/999/5');assert status==200 and 'id="short-url"' in html
+added=set(state()['rows'])-set(before['rows']);assert len(added)==1
+assert state()['rows'][added.pop()]['url']==BASE+'ali2/999/5'
 assert 'Automatic creation settings saved.' in configure({'operation':'auto','nonce':'test-nonce'})[2]
 before=state();assert request('spotify/track/noauto')[0]==200;assert state()==before
 print('Short URL display and opt-in auto creation checks passed: default off, auth/nonce, HEAD, first click, reuse, no public API bypass.')

@@ -4,9 +4,10 @@ if (!defined('YOURLS_ABSPATH')) exit;
 /** Recognize a registered app URI or one of this installation's app URLs. */
 function hmm_open_target(string $url): ?string {
     $router=hmm_open_router();
-    if (preg_match('/^([a-z][a-z0-9+.-]*):/i',$url,$m) && in_array(strtolower($m[1]),array_column(hmm_open_apps(),'scheme'),true)) return $router->validateUri($url);
     $base=rtrim(YOURLS_SITE,'/');
-    if (strpos($url,$base.'/')!==0) return null;
+    if (stripos($url,\HmmOpen\Router::MARKER)===0) return $router->validateUri($url);
+    // Ordinary web short links stay native; only template matches are app links.
+    if (strpos($url,$base.'/')!==0) return $router->appLink($url);
     $request=rtrim((string)parse_url(YOURLS_SITE,PHP_URL_PATH),'/').substr($url,strlen($base));
     [$request,$fragment]=array_pad(explode('#',$request,2),2,null);
     $match=hmm_open_match($request);
@@ -119,28 +120,6 @@ function hmm_open_owner(string $uri): ?string {
     // Public reads never create rows or persist ownership.
     $matches=hmm_open_candidates($uri);
     return count($matches)===1 ? (string)array_key_first($matches) : null;
-}
-
-function hmm_open_owner_form(): void {
-    $groups=[];
-    foreach (hmm_open_saved_rows() as $row) {
-        $row=(array)$row;
-        try {
-            $uri=hmm_open_target($row['url']); if ($uri===null) continue;
-            $id=hmm_open_identity($uri); $groups[$id]['uri']=$uri; $groups[$id]['keywords'][]=(string)$row['keyword'];
-        } catch (InvalidArgumentException $e) { continue; }
-    }
-    if (!$groups) return;
-    echo '<h3>Linked short URLs</h3><p>Each readable URL counts visits against one existing YOURLS keyword. Duplicate short links keep their own counters. If the linked short URL is deleted or its destination changes, select another short URL.</p><form method="post">';
-    yourls_nonce_field('hmm-open-settings');
-    echo '<input type="hidden" name="operation" value="owners">';
-    foreach ($groups as $id=>$group) {
-        $owner=hmm_open_owner($group['uri']);
-        echo '<p><label><code>'.hmm_open_escape(hmm_open_link($group['uri'])).'</code><br><select name="owners['.$id.']"><option value="">Select a short URL</option>';
-        foreach ($group['keywords'] as $key) echo '<option value="'.hmm_open_escape($key).'"'.($owner===$key?' selected':'').'>'.hmm_open_escape($key).'</option>';
-        echo '</select></label></p>';
-    }
-    echo '<button type="submit">Save linked short URLs</button></form>';
 }
 
 function hmm_open_save_owners(array $selected): void {

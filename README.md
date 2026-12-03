@@ -1,6 +1,6 @@
 # App Links for YOURLS
 
-Version **0.8.4** adds readable app destinations to the existing YOURLS shortener.
+Version **0.10.0** adds readable app destinations to the existing YOURLS shortener.
 Requires PHP 8.0+; YOURLS 1.10.6 requires PHP 8.1+.
 
 The public opening page uses the installation’s native YOURLS stylesheet.
@@ -62,9 +62,35 @@ Each app registration has an app key, display name, direct route, path template,
 
 `{name}` is one value. `{name...}` preserves path separators and colons for drive letters/line numbers. In a URI query use `{name}` to encode slashes as `%2F`. Both templates must contain the same placeholder names exactly once. Whole path segments are supported, with one optional trailing segment, such as `[/{file...}]`. The corresponding optional query parameter is `[&file={file}]`.
 
-Constraints are an optional JSON object: an allowed-values list, `alphanumeric`, or `file_path` (rejects legacy `@project` aliases). Templates cannot execute PHP or arbitrary regex. Additional URI options and fragments that cannot be simplified use the lossless raw fallback. Browser/script schemes remain forbidden.
+Constraints are an optional JSON object: an allowed-values list, `alphanumeric`, or `file_path` (rejects legacy `@project` aliases). Templates cannot execute PHP or arbitrary regex. Additional URI options and fragments that cannot be simplified use the lossless raw fallback. Browser/script schemes and `http:` remain forbidden.
 
-Use **Add an app** and **Save app registrations** to add another scheme without PHP. No personal vault or project aliases are stored. Existing `hmm_open_apps` extension hooks remain supported for custom PHP encoder/decoder callbacks; built-in apps use editable template presets.
+### Websites that open in an app (https)
+
+A URI template may use `https://` when its host is fixed, for example AliExpress:
+
+| App | Path template | URI template |
+|---|---|---|
+| AliExpress | `{id}` | `https://www.aliexpress.com/item/{id}.html` |
+
+Only URLs that match a template exactly become app links. All other https URLs remain ordinary YOURLS short links, and the raw gateway form never opens unregistered web addresses, so the plugin cannot be used as an open redirect. URLs with extra query parameters (such as tracking parameters) do not match; remove them before shortening. A template cannot point to the YOURLS host itself. Whether the app or the browser opens depends on the platform's universal/app link handling.
+
+Under **App Links → Apps**, the overview lists every app with its readable URL and destination. Use **Edit** to change one app, or **Add app** to register another scheme without PHP. Validation errors are shown in a banner and keep your input on screen. No personal vault or project aliases are stored. Existing `hmm_open_apps` extension hooks remain supported for custom PHP encoder/decoder callbacks; built-in apps use editable template presets.
+
+### Multiple targets (for example barcodes)
+
+An app can have several targets. A readable URL then shows a page with one button per target, all filled from the same path values. This works well for barcode or QR labels, for example on parts ordered from AliExpress:
+
+| | Template |
+|---|---|
+| Path | `{orderId}[/{productId}]` |
+| Target “Order” | `https://www.aliexpress.com/p/order/detail.html?orderId={orderId}` |
+| Target “Product” | `https://www.aliexpress.com/item/{productId}.html` |
+
+`/ali/8123456789/1005006` shows both buttons, and `/ali/8123456789` shows only “Order” and opens it directly. A target is visible only when all its placeholders have values. With one visible target the link opens immediately; with more it waits for a choice. A target may use any placeholders from the path template, and targets may use different apps or fixed-host https sites. Each app has at most 10 targets, and target labels must be unique.
+
+Pasting a target URI into YOURLS creates the readable link only when that URI supplies every required path value. An order URL works, but a product URL alone cannot fill `{orderId}`, so it stays an ordinary short link. Each readable URL (for example `/ali/1` and `/ali/1/2`) counts separately. Adding or removing targets keeps selected linked short URLs. Placeholder names may use upper- and lowercase letters.
+
+**Before rolling back** to an older version, remove or simplify every app it cannot read. Older versions reject the whole app list if a single app is invalid, and then no app link or short link works. For 0.9.0, that means apps with several targets, apps with one target that uses only part of the path, and apps with uppercase letters in placeholder names. For 0.8.4 and older, it also means every app with an `https://` template.
 
 ## API
 
@@ -84,8 +110,8 @@ The native response includes `shorturl`, its normal `url` data, and `appurl` for
 Authenticated read-only helpers remain available:
 
 - `open-convert` with `uri`: returns the prospective readable URL. It does not register a link. The result opens publicly; visits without a linked short URL are uncounted unless automatic creation is enabled.
-- `open-resolve` with `url`: returns the app URI represented by an app URL without opening it.
-- `open-apps`: returns registrations, templates, constraints, routes and the `gateway` base. There is no `converter` page.
+- `open-resolve` with `url`: returns the app URI represented by an app URL without opening it. `uri` is the first visible target and `targets` lists all visible targets (`label`, `uri`).
+- `open-apps`: returns registrations, templates (including `targets` per app), constraints, routes and the `gateway` base. There is no `converter` page.
 
 Use native `expand` for short links and native statistics actions for counts.
 
@@ -133,7 +159,7 @@ Only plugin PHP files and this README are included. The `open-links` installatio
 directory is intentionally retained so existing installations keep their activation
 and settings after the rename to App Links.
 
-Push a version tag matching `plugin.php`, such as `v0.8.4`, to publish a GitHub
+Push a version tag matching `plugin.php`, such as `v0.10.0`, to publish a GitHub
 release after all checks pass. Branch builds also provide a downloadable workflow
 artifact. Workflows never deploy to a hosting account or access hosting credentials.
 
