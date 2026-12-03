@@ -162,7 +162,7 @@ function hmm_open_app_form(?array $values, string $original): void {
     echo '<section class="hmm-card"><h3>' . ($isNew ? 'Add app' : 'Edit ' . hmm_open_escape($values['label'] !== '' ? $values['label'] : $original)) . '</h3>';
     echo '<div class="hmm-help"><strong>Templates</strong><ul>';
     echo '<li><code>{name}</code> is one value; <code>{name...}</code> keeps slashes (only at the end of the path).</li>';
-    echo '<li>Optional trailing part: path <code>{vault}[/{file...}]</code> with URI <code>obsidian://open?vault={vault}[&amp;file={file}]</code>.</li>';
+    echo '<li>Optional trailing part: path <code>{vault}[/{file...}]</code> with URI <code>obsidian://open?vault={vault}[&amp;file={file}]</code>. Nested blocks also work: <code>{orderId}[/{productId}[/{skuId}]]</code>.</li>';
     echo '<li>Websites that open in an app, such as AliExpress: an <code>https://</code> template with a fixed host, e.g. <code>https://www.aliexpress.com/item/{id}.html</code>. Only URLs that match exactly become app links; other web links remain normal short links.</li>';
     echo '<li><strong>Several targets</strong> show a page with a button per target. Example for barcodes: path <code>{orderId}[/{productId}]</code> with targets “Order” → <code>https://www.aliexpress.com/p/order/detail.html?orderId={orderId}</code> and “Product” → <code>https://www.aliexpress.com/item/{productId}.html</code>. A target is shown only when all its values are present; with one visible target the link opens directly.</li>';
     echo '<li>Changing a template or route can break existing readable links.</li></ul></div>';

@@ -1,6 +1,6 @@
 # App Links for YOURLS
 
-Version **0.13.1** adds readable app destinations to the existing YOURLS shortener.
+Version **0.14.0** adds readable app destinations to the existing YOURLS shortener.
 Requires PHP 8.0+; YOURLS 1.10.6 requires PHP 8.1+.
 
 The public opening page uses the installation’s native YOURLS stylesheet.
@@ -60,7 +60,7 @@ Each app registration has an app key, display name, direct route, path template,
 | VS Code | `{path...}` | `vscode://file/{path...}` |
 | Spotify | `{type}/{id}` | `spotify:{type}:{id}` |
 
-`{name}` is one value. `{name...}` preserves path separators and colons for drive letters/line numbers. In a URI query use `{name}` to encode slashes as `%2F`. Both templates must contain the same placeholder names exactly once. Whole path segments are supported, with one optional trailing segment, such as `[/{file...}]`. The corresponding optional query parameter is `[&file={file}]`.
+`{name}` is one value. `{name...}` preserves path separators and colons for drive letters/line numbers. In a URI query use `{name}` to encode slashes as `%2F`. Both templates must contain the same placeholder names exactly once. Whole path segments are supported. An optional block comes after the required segments, such as `[/{file...}]`. Blocks nest when one value depends on another: `{orderId}[/{productId}[/{skuId}]]` answers `ae/1`, `ae/1/2` and `ae/1/2/3`, but never a SKU without a product. The corresponding optional query parameter is `[&file={file}]`.
 
 Constraints are an optional JSON object: an allowed-values list, `numeric` (digits only), `alphanumeric`, or `file_path` (rejects legacy `@project` aliases). Templates cannot execute PHP or arbitrary regex. Additional URI options and fragments that cannot be simplified use the lossless raw fallback. Browser/script schemes and `http:` remain forbidden.
 
@@ -90,7 +90,7 @@ An app can have several targets. A readable URL then shows a page with one butto
 
 Pasting a target URI into YOURLS creates the readable link only when that URI supplies every required path value. An order URL works, but a product URL alone cannot fill `{orderId}`, so it stays an ordinary short link. Each readable URL (for example `/ali/1` and `/ali/1/2`) counts separately. Adding or removing targets keeps selected linked short URLs. Placeholder names may use upper- and lowercase letters.
 
-**Before rolling back** to an older version, remove or simplify every app it cannot read. Older versions reject the whole app list if a single app is invalid, and then no app link or short link works. For 0.9.0, that means apps with several targets, apps with one target that uses only part of the path, and apps with uppercase letters in placeholder names. For 0.8.4 and older, it also means every app with an `https://` template. For 0.10.x, also give apps with a nested direct route (such as `ae/o`) a single-segment route, and remove the `numeric` constraint before going back to 0.10.0 or older.
+**Before rolling back** to an older version, remove or simplify every app it cannot read. Older versions reject the whole app list if a single app is invalid, and then no app link or short link works. For 0.9.0, that means apps with several targets, apps with one target that uses only part of the path, and apps with uppercase letters in placeholder names. For 0.8.4 and older, it also means every app with an `https://` template. For 0.10.x, also give apps with a nested direct route (such as `ae/o`) a single-segment route, and remove the `numeric` constraint before going back to 0.10.0 or older. Before going back to 0.13.x or older, remove nested optional blocks from path templates.
 
 ## API
 
@@ -169,7 +169,7 @@ Only plugin PHP files and this README are included. The `open-links` installatio
 directory is intentionally retained so existing installations keep their activation
 and settings after the rename to App Links.
 
-Push a version tag matching `plugin.php`, such as `v0.13.1`, to publish a GitHub
+Push a version tag matching `plugin.php`, such as `v0.14.0`, to publish a GitHub
 release after all checks pass. Branch builds also provide a downloadable workflow
 artifact. Workflows never deploy to a hosting account or access hosting credentials.
 

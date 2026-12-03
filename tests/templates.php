@@ -82,6 +82,26 @@ foreach ([
   ['targets'=>[['label'=>'A','uri'=>'x:{orderId}'],['label'=>'B','uri'=>'y:{missing}']]],
   ['targets'=>[['label'=>'A','uri'=>'x:{orderId}'],['label'=>'B','uri'=>'https://{orderId}.example/x']]],
 ] as $change) rejects(fn()=>Templates::compile(['ali'=>array_replace($ali,$change)]));
+// Nested optional segments: the inner one only inside the outer one.
+$sku=['label'=>'Ali','path'=>'{orderId}[/{productId}[/{skuId}]]','constraints'=>['orderId'=>'numeric','productId'=>'numeric','skuId'=>'numeric'],'targets'=>[
+  ['label'=>'Order','uri'=>'https://www.aliexpress.com/p/order/detail.html?orderId={orderId}'],
+  ['label'=>'Product','uri'=>'https://www.aliexpress.com/item/{productId}.html?x=1[&skuId={skuId}]']]];
+$s=Templates::compile(['ali'=>$sku])['ali'];
+same(($s['values'])('81'),['orderId'=>'81']);
+same(($s['values'])('81/10'),['orderId'=>'81','productId'=>'10']);
+same(($s['values'])('81/10/12'),['orderId'=>'81','productId'=>'10','skuId'=>'12']);
+same(($s['canonical'])(($s['values'])('81/10/12')),'81/10/12');
+same(($s['canonical'])(['orderId'=>'81','skuId'=>'12']),'81');
+same(array_column(($s['render'])(($s['values'])('81/10/12')),'uri'),['https://www.aliexpress.com/p/order/detail.html?orderId=81','https://www.aliexpress.com/item/10.html?x=1&skuId=12']);
+foreach (['81/10/12/9','81/10/x','81//12'] as $bad) rejects(fn()=>($s['values'])($bad));
+same((new Router(Templates::compile(['ali'=>$sku])))->resolve('ali/81/10/12'),'app-links:ali/81/10/12');
+same(($s['values'])('81/10'),['orderId'=>'81','productId'=>'10']);
+$deep=Templates::compile(['x'=>['label'=>'X','path'=>'{a}[/{b}[/{c}[/{d...}]]]','uri'=>'x:{a}','constraints'=>[]]])['x'];
+same(($deep['values'])('1/2/3/4/5'),['a'=>'1','b'=>'2','c'=>'3','d'=>'4/5']);
+same(($deep['canonical'])(['a'=>'1','b'=>'2','d'=>'4']),'1/2');
+foreach (['{a}[/{b}][/{c}]','{a}[/{b...}[/{c}]]','{a}[/{b}]/{c}','{a}[/{b}[/{c}]/x]','{a}[/[/{c}]{b}]','{a}[/{b}[/{c}]','{a}[/{b}]]','{a}[/{b}/{c}]','{a}[/{b}[/{c}][/{d}]]','[/{a}]'] as $bad) {
+  rejects(fn()=>Templates::compile(['x'=>['label'=>'X','path'=>$bad,'uri'=>'x:{a}','constraints'=>[]]]));
+}
 echo "Multi-target template checks passed.\n";
 // Router: marker identity and visible targets (Task 2).
 $r=new Router(Templates::compile(['ali'=>$ali]+Templates::presets()));

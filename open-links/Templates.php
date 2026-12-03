@@ -18,20 +18,51 @@ final class Templates
     private static function tokens(string $template): array
     {
         if ($template === '' || strlen($template)>2048 || preg_match('/[\x00-\x20\x7f]/', $template)) throw new InvalidArgumentException('Templates must be non-empty, without spaces, and at most 2048 bytes.');
-        $tokens = preg_split('/(\[[^\[\]]*\]|\{[a-zA-Z][a-zA-Z0-9_]*(?:\.\.\.)?\})/', $template, -1, PREG_SPLIT_DELIM_CAPTURE | PREG_SPLIT_NO_EMPTY);
-        $out=[];
-        foreach ($tokens as $token) {
-            if ($token[0]==='[') {
-                $children=self::tokens(substr($token,1,-1));
-                if (count(array_filter($children, fn($t)=>$t['kind']==='value'))!==1 || count(array_filter($children, fn($t)=>$t['kind']==='optional'))) throw new InvalidArgumentException('Each optional block must contain exactly one placeholder; nesting is not supported.');
-                $out[]=['kind'=>'optional','children'=>$children];
-            } elseif ($token[0]==='{') {
-                $out[]=['kind'=>'value','name'=>str_replace('...','',substr($token,1,-1)), 'multi'=>str_contains($token,'...')];
-            } else {
-                if (strpbrk($token,'{}[]')!==false) throw new InvalidArgumentException('Invalid template syntax. Use {name}, {name...}, or [/{name}].');
-                $out[]=['kind'=>'literal','text'=>$token];
+        $pos=0;
+        $out=self::parse($template,$pos,0);
+        if ($pos!==strlen($template)) throw new InvalidArgumentException('Invalid template syntax: unbalanced ].');
+        return $out;
+    }
+
+    /** Literals, {name}/{name...} placeholders and [optional] blocks. A block may end in one nested block. */
+    private static function parse(string $s,int &$pos,int $depth): array
+    {
+        $out=[]; $literal='';
+        $flush=static function() use(&$out,&$literal): void { if ($literal!=='') { $out[]=['kind'=>'literal','text'=>$literal]; $literal=''; } };
+        while ($pos<strlen($s)) {
+            $c=$s[$pos];
+            if ($c===']') {
+                if ($depth===0) break;
+                $flush();
+                return $out;
             }
+            if ($c==='[') {
+                $flush();
+                $pos++;
+                $children=self::parse($s,$pos,$depth+1);
+                if (($s[$pos]??'')!==']') throw new InvalidArgumentException('Invalid template syntax: unbalanced [.');
+                $pos++;
+                $values=array_filter($children, static fn($t)=>$t['kind']==='value');
+                $nested=array_keys(array_filter($children, static fn($t)=>$t['kind']==='optional'));
+                if (count($values)!==1 || count($nested)>1 || ($nested && $nested[0]!==count($children)-1)) {
+                    throw new InvalidArgumentException('Each optional block must contain exactly one placeholder, optionally followed by one nested block at its end, as in [/{a}[/{b}]].');
+                }
+                $out[]=['kind'=>'optional','children'=>$children];
+                continue;
+            }
+            if ($c==='{') {
+                if (!preg_match('/\G\{([a-zA-Z][a-zA-Z0-9_]*)(\.\.\.)?\}/',$s,$m,0,$pos)) throw new InvalidArgumentException('Invalid template syntax. Use {name}, {name...}, or [/{name}].');
+                $flush();
+                $out[]=['kind'=>'value','name'=>$m[1],'multi'=>isset($m[2]) && $m[2]!==''];
+                $pos+=strlen($m[0]);
+                continue;
+            }
+            if ($c==='}') throw new InvalidArgumentException('Invalid template syntax. Use {name}, {name...}, or [/{name}].');
+            $literal.=$c;
+            $pos++;
         }
+        if ($depth>0) throw new InvalidArgumentException('Invalid template syntax: unbalanced [.');
+        $flush();
         return $out;
     }
 
@@ -115,15 +146,11 @@ final class Templates
             if (strlen($d['label'])>100) throw new InvalidArgumentException('App labels must be at most 100 bytes.');
             if (count($d['targets'])>10) throw new InvalidArgumentException('Use at most 10 targets per app.');
             if (strpbrk($d['path'],'?#\\')!==false || str_starts_with($d['path'],'/') || str_ends_with($d['path'],'/')) throw new InvalidArgumentException('Path templates are relative paths without queries or fragments.');
-            // Keep path matching unambiguous: whole segments, one optional tail,
-            // and a multi-segment placeholder only at the very end.
-            $segment='(?:[A-Za-z0-9_~-]+|\{[a-zA-Z][a-zA-Z0-9_]*\})';
-            $tail='\{[a-zA-Z][a-zA-Z0-9_]*\.\.\.\}';
-            if (!preg_match('#^(?:'.$segment.'/)*(?:'.$segment.'|'.$tail.')(?:\[/(?:'.$segment.'|'.$tail.')\])?$#D', $d['path'])) {
-                throw new InvalidArgumentException('Use whole path segments, with {name...} only at the end and at most one optional trailing segment.');
-            }
-            if (preg_match('/\{[a-zA-Z][a-zA-Z0-9_]*\.\.\.\}.*\[/', $d['path'])) throw new InvalidArgumentException('A multi-segment placeholder must be last.');
+            // Keep path matching unambiguous: whole segments, one optional block at the
+            // end (which may nest the next one: [/{a}[/{b}]]), and a multi-segment
+            // placeholder only at the very end.
             $path=self::tokens($d['path']);
+            self::checkPath($d['path'],$path);
             $pf=self::fields($path);
             foreach (array_keys($pf) as $name) if (strlen($name)>32) throw new InvalidArgumentException('Placeholder names must be at most 32 characters.');
             if (!$pf) throw new InvalidArgumentException('Both templates must contain the same placeholders.');
@@ -212,6 +239,26 @@ final class Templates
         return $apps;
     }
 
+    private static function checkPath(string $template,array $tokens): void
+    {
+        $error='Use whole path segments, with {name...} only at the end and optional segments only at the end, nested as in {a}[/{b}[/{c}]].';
+        $segment='(?:[A-Za-z0-9_~-]+|\{[a-zA-Z][a-zA-Z0-9_]*\})';
+        $tail='\{[a-zA-Z][a-zA-Z0-9_]*\.\.\.\}';
+        $required=explode('[',$template,2)[0];
+        if (!preg_match('#^(?:'.$segment.'/)*(?:'.$segment.'|'.$tail.')$#D',$required)) throw new InvalidArgumentException($error);
+        $last=end($tokens);
+        $optional=array_filter($tokens, static fn($t)=>$t['kind']==='optional');
+        if (!$optional) return;
+        if (count($optional)>1 || $last['kind']!=='optional' || str_ends_with($required,'...}')) throw new InvalidArgumentException($error);
+        // Each block is exactly "/" + one placeholder, then optionally the next block.
+        for ($block=$last; $block!==null; ) {
+            $c=$block['children'];
+            if (count($c)<2 || $c[0]['kind']!=='literal' || $c[0]['text']!=='/' || $c[1]['kind']!=='value' || count($c)>3) throw new InvalidArgumentException($error);
+            $block=$c[2]??null;
+            if ($block!==null && $c[1]['multi']) throw new InvalidArgumentException('A multi-segment placeholder must be last.');
+        }
+    }
+
     private static function check(array $values,array $constraints): void
     {
         foreach ($constraints as $key=>$rule) {
@@ -292,7 +339,9 @@ final class Templates
         foreach ($tokens as $t) {
             if ($t['kind']==='literal') $out.=$t['text'];
             elseif ($t['kind']==='optional') {
-                if (!array_diff_key(self::fields($t['children']),$values)) $out.=self::render($t['children'],$values);
+                // A block needs its own placeholder; a nested block decides for itself.
+                $own=array_filter(self::fields($t['children']), static fn($f)=>!$f['optional']);
+                if (!array_diff_key($own,$values)) $out.=self::render($t['children'],$values);
             } else {
                 $value=$values[$t['name']]??null;
                 if ($value===null) throw new InvalidArgumentException('Missing template value.');
