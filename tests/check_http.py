@@ -216,3 +216,23 @@ status,_,html=request('shop/o/556');assert status==200 and 'id="short-url"' in h
 assert BASE+'shop/556' in [r['url'] for r in state()['rows'].values()]
 assert 'Automatic creation settings saved.' in configure({'operation':'auto','nonce':'test-nonce'})[2]
 print('Create-link button checks passed: signed-in only, nonce, no auto-open, shared identity for nested routes, automatic creation from nested routes.')
+
+# Optional delay: an interstitial page that opens the app after a countdown.
+before=state()['options']
+assert configure({'operation':'opening','delay':'3'})[0]==403 and state()['options']==before
+for bad in ['-1','31','x','2.5']:
+    html=configure({'operation':'opening','delay':bad,'nonce':'test-nonce'})[2]
+    assert 'Not saved:' in html and state()['options']==before,bad
+assert 'Opening settings saved.' in configure({'operation':'opening','delay':'3','nonce':'test-nonce'})[2]
+admin_html=req('http://127.0.0.1:18974/__test/admin')[2];assert 'name="delay"' in admin_html and 'value="3"' in admin_html
+_,_,html=request('spotify/track/delay1')
+assert 'id="countdown"' in html and 'data-delay="3"' in html and 'id="stay"' in html and 'location.replace' in html and 'id="create-short-url"' not in html
+_,_,html=request('shop/555/7');assert 'id="countdown"' not in html,'choice pages never open by themselves'
+login(True)
+_,_,html=request('spotify/track/delay2')
+assert 'id="countdown"' in html and 'id="create-short-url"' in html and 'location.replace' in html,'signed-in: countdown plus button'
+login(False)
+assert 'Opening settings saved.' in configure({'operation':'opening','delay':'0','nonce':'test-nonce'})[2]
+_,_,html=request('spotify/track/delay1')
+assert 'id="countdown"' not in html and 'location.replace' in html
+print('Opening delay checks passed: admin nonce and validation, countdown with stay link, choice pages untouched, zero opens immediately.')

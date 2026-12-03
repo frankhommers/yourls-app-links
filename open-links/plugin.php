@@ -2,7 +2,7 @@
 /*
 Plugin Name: App Links for YOURLS
 Description: Readable app links with configurable routes, native YOURLS statistics and API support.
-Version: 0.12.0
+Version: 0.13.0
 Author: App Links contributors
 */
 if (!defined('YOURLS_ABSPATH')) exit;
@@ -180,6 +180,9 @@ function hmm_open_render(string $route, ?string $sourceKeyword = null) {
         yourls_do_action('hmm_open_stats_error',$e);
     }
     if ($method==='HEAD') exit;
+    // Signed-in users who can still create a link only get automatic opening with a countdown.
+    $delay=$target ? hmm_open_redirect_delay() : 0;
+    $autoOpen=!$canCreate || $delay>0;
     require __DIR__ . '/page.php';
     exit;
 }

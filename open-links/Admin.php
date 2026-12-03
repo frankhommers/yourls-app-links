@@ -43,6 +43,11 @@ function hmm_open_admin() {
             } elseif ($operation === 'auto') {
                 yourls_update_option('hmm_open_auto_create', hmm_open_input($_POST, 'auto_create') === '1');
                 $notice = ['success', 'Automatic creation settings saved.'];
+            } elseif ($operation === 'opening') {
+                $delay = trim(hmm_open_input($_POST, 'delay'));
+                if (!preg_match('/^[0-9]{1,2}$/D', $delay) || (int)$delay > 30) throw new InvalidArgumentException('Enter a whole number of seconds from 0 to 30.');
+                yourls_update_option('hmm_open_redirect_delay', (int)$delay);
+                $notice = ['success', 'Opening settings saved.'];
             } elseif ($operation === 'owners') {
                 hmm_open_save_owners(is_array($_POST['owners'] ?? null) ? $_POST['owners'] : []);
                 $notice = ['success', 'Linked short URLs saved.'];
@@ -71,6 +76,7 @@ function hmm_open_admin() {
     } else {
         hmm_open_apps_table();
         hmm_open_routes_form();
+        hmm_open_opening_form();
         hmm_open_auto_form();
         hmm_open_owner_form();
         echo '<section class="hmm-card"><h3>API</h3><p class="hmm-muted">At <code>yourls-api.php</code> with standard YOURLS authentication: <code>open-convert</code> (<code>uri</code>), <code>open-resolve</code> (<code>url</code>) and <code>open-apps</code>. These use the saved templates and do not create short links or count visits.</p></section>';
@@ -105,8 +111,8 @@ function hmm_open_admin_styles(): void {
 .hmm-field{margin:0 0 16px}
 .hmm-field label,.hmm-label{display:block;font-weight:600;margin-bottom:4px}
 .hmm-field small{display:block;color:var(--hmm-muted);margin-top:4px}
-.hmm-admin input[type=text],.hmm-admin textarea{width:100%;max-width:100%;font:13px/1.4 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;color:var(--hmm-fg);background:#fff;border:1px solid #d1d5db;border-radius:8px;padding:8px 10px;margin:0}
-.hmm-admin input[type=text]:focus,.hmm-admin textarea:focus{outline:none;border-color:var(--hmm-accent);box-shadow:0 0 0 3px rgba(37,99,235,.15)}
+.hmm-admin input[type=text],.hmm-admin input[type=number],.hmm-admin textarea{width:100%;max-width:100%;font:13px/1.4 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;color:var(--hmm-fg);background:#fff;border:1px solid #d1d5db;border-radius:8px;padding:8px 10px;margin:0}
+.hmm-admin input[type=text]:focus,.hmm-admin input[type=number]:focus,.hmm-admin textarea:focus{outline:none;border-color:var(--hmm-accent);box-shadow:0 0 0 3px rgba(37,99,235,.15)}
 .hmm-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:0 16px}
 .hmm-check{display:flex;gap:8px;align-items:flex-start;margin:0 0 16px;font-weight:400}.hmm-check input{margin-top:3px}
 .hmm-btn{display:inline-block;font:600 13px/1 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;border-radius:8px;padding:9px 14px;border:1px solid var(--hmm-accent);background:var(--hmm-accent);color:#fff!important;text-decoration:none;cursor:pointer}
@@ -209,6 +215,14 @@ function hmm_open_routes_form(): void {
     echo '<div class="hmm-field"><label for="hmm-primary">Preferred gateway</label><input type="text" id="hmm-primary" name="primary" required value="' . hmm_open_escape($config['primary']) . '"><small>Used for raw fallback links.</small></div></div>';
     echo '<label class="hmm-check"><input type="checkbox" name="prefer_direct" value="1"' . ($config['prefer_direct'] ? ' checked' : '') . '> Prefer direct app routes when creating readable links</label>';
     echo '<button type="submit" class="hmm-btn">Save gateways</button></form></section>';
+}
+
+function hmm_open_opening_form(): void {
+    echo '<section class="hmm-card"><h3>Opening</h3><p class="hmm-muted">With a delay, a link with one destination first shows a page that counts down before the app opens, with a link to stay on the page. Pages with several targets never open by themselves.</p>';
+    echo '<form method="post" action="' . hmm_open_escape(hmm_open_admin_url()) . '">';
+    yourls_nonce_field('hmm-open-settings');
+    echo '<input type="hidden" name="operation" value="opening"><div class="hmm-field"><label for="hmm-delay">Seconds before the app opens</label><input type="number" id="hmm-delay" name="delay" min="0" max="30" step="1" required value="' . hmm_open_redirect_delay() . '"><small>0 opens immediately.</small></div>';
+    echo '<button type="submit" class="hmm-btn">Save</button></form></section>';
 }
 
 function hmm_open_auto_form(): void {

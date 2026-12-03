@@ -41,6 +41,9 @@
     <?php elseif ($target): ?>
         <p>Your browser may ask for permission. If nothing happens, use the button below.</p>
         <a class="button" id="launch" href="<?= hmm_open_escape($target) ?>">Open in app</a>
+        <?php if ($autoOpen && $delay > 0): ?>
+        <p id="countdown" data-delay="<?= $delay ?>" role="status" aria-live="polite">Opening in <span id="seconds"><?= $delay ?></span> s… <a href="#" id="stay">Stay on this page</a></p>
+        <?php endif; ?>
         <p><code id="destination"><?= hmm_open_escape($target) ?></code></p>
     <?php else: ?>
         <h2>Link unavailable</h2>
@@ -80,9 +83,22 @@ if (copy) copy.addEventListener('click', async () => {
         document.getElementById('copy-status').textContent = 'Copy the selected link with Ctrl+C or ⌘C.';
     }
 });
-<?php if (!$canCreate): ?>
+<?php if ($autoOpen): ?>
 const launch = document.getElementById('launch');
-if (launch) location.replace(launch.href);
+const countdown = document.getElementById('countdown');
+if (launch && !countdown) location.replace(launch.href);
+if (launch && countdown) {
+    let left = Number(countdown.dataset.delay);
+    const timer = setInterval(() => {
+        left -= 1;
+        document.getElementById('seconds').textContent = String(left);
+        if (left <= 0) { clearInterval(timer); location.replace(launch.href); }
+    }, 1000);
+    const stop = () => { clearInterval(timer); countdown.textContent = 'Opening stopped.'; };
+    document.getElementById('stay').addEventListener('click', (event) => { event.preventDefault(); stop(); });
+    const create = document.getElementById('create-short-url');
+    if (create) create.form.addEventListener('submit', () => clearInterval(timer));
+}
 <?php endif; ?>
 </script>
 </body></html>

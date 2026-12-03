@@ -1,6 +1,6 @@
 # App Links for YOURLS
 
-Version **0.12.0** adds readable app destinations to the existing YOURLS shortener.
+Version **0.13.0** adds readable app destinations to the existing YOURLS shortener.
 Requires PHP 8.0+; YOURLS 1.10.6 requires PHP 8.1+.
 
 The public opening page uses the installation’s native YOURLS stylesheet.
@@ -140,9 +140,13 @@ python3 tests/check_http.py
 
 Local HTTP tests use a YOURLS boundary stand-in. Validate native authenticated creation, actual database counters and cleanup on the target installation as part of deployment.
 
+## Opening delay
+
+Under **App Links → Opening**, set **Seconds before the app opens** (0–30). With 0, a link with one destination opens the app immediately. With a delay, the page first counts down and offers **Stay on this page** to stop opening. Pages with several targets never open by themselves. The setting is stored as `hmm_open_redirect_delay`.
+
 ## Create a short link from the app page
 
-When you open an app link without a linked short URL while signed in to YOURLS in the same browser, the page shows a **Create short link** button. It creates a normal YOURLS short link for that destination and then shows it. Other visitors never see the button. While the button is shown, the page does not open the app automatically; use **Open in app**. This works without automatic creation, so you can keep that option off and decide per link.
+When you open an app link without a linked short URL while signed in to YOURLS in the same browser, the page shows a **Create short link** button. It creates a normal YOURLS short link for that destination and then shows it. Other visitors never see the button. While the button is shown, the page only opens the app automatically when an opening delay is set; otherwise use **Open in app**. This works without automatic creation, so you can keep that option off and decide per link.
 
 Readable URLs that open exactly the same destination share one short link and its statistics. For example, `/ae/o/123` (order only) and `/ae/123` (order only, because no product is given) are the same link.
 
@@ -165,7 +169,7 @@ Only plugin PHP files and this README are included. The `open-links` installatio
 directory is intentionally retained so existing installations keep their activation
 and settings after the rename to App Links.
 
-Push a version tag matching `plugin.php`, such as `v0.12.0`, to publish a GitHub
+Push a version tag matching `plugin.php`, such as `v0.13.0`, to publish a GitHub
 release after all checks pass. Branch builds also provide a downloadable workflow
 artifact. Workflows never deploy to a hosting account or access hosting credentials.
 

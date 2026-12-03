@@ -1,6 +1,8 @@
 <?php
 if (!defined('YOURLS_ABSPATH')) exit;
 
+function hmm_open_redirect_delay(): int { return max(0, min(30, (int)yourls_get_option('hmm_open_redirect_delay', 0))); }
+
 function hmm_open_auto_enabled(): bool { return (bool)yourls_get_option('hmm_open_auto_create',false); }
 
 /** Request-local authorization for one internal creation, never for the public API. */
