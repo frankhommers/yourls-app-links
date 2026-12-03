@@ -1,6 +1,6 @@
 # App Links for YOURLS
 
-Version **0.10.1** adds readable app destinations to the existing YOURLS shortener.
+Version **0.11.0** adds readable app destinations to the existing YOURLS shortener.
 Requires PHP 8.0+; YOURLS 1.10.6 requires PHP 8.1+.
 
 The public opening page uses the installation’s native YOURLS stylesheet.
@@ -36,7 +36,7 @@ The native URL table and click log remain authoritative. Linked-keyword referenc
 
 ## Gateways and app registrations
 
-Registering an app automatically enables its app-key route, for example `/obsidian/…`. Under **App registrations**, a custom **Direct route** can replace that prefix; a blank value uses the app key. Routes must not conflict with gateways, system directories, existing keywords or user pages.
+Registering an app automatically enables its app-key route, for example `/obsidian/…`. Under **App registrations**, a custom **Direct route** can replace that prefix; a blank value uses the app key. Routes must not conflict with gateways, system directories, existing keywords or user pages. A direct route may have up to three segments, such as `ae/o`; the longest matching route wins, so `/ae/o/…` can open a different app than `/ae/…`.
 
 The global **Gateways** section configures the shared `open` and `_` prefixes and preferred gateway for raw fallback URLs. These legacy readable variants remain accepted for registered destinations:
 
@@ -90,7 +90,7 @@ An app can have several targets. A readable URL then shows a page with one butto
 
 Pasting a target URI into YOURLS creates the readable link only when that URI supplies every required path value. An order URL works, but a product URL alone cannot fill `{orderId}`, so it stays an ordinary short link. Each readable URL (for example `/ali/1` and `/ali/1/2`) counts separately. Adding or removing targets keeps selected linked short URLs. Placeholder names may use upper- and lowercase letters.
 
-**Before rolling back** to an older version, remove or simplify every app it cannot read. Older versions reject the whole app list if a single app is invalid, and then no app link or short link works. For 0.9.0, that means apps with several targets, apps with one target that uses only part of the path, and apps with uppercase letters in placeholder names. For 0.8.4 and older, it also means every app with an `https://` template.
+**Before rolling back** to an older version, remove or simplify every app it cannot read. Older versions reject the whole app list if a single app is invalid, and then no app link or short link works. For 0.9.0, that means apps with several targets, apps with one target that uses only part of the path, and apps with uppercase letters in placeholder names. For 0.8.4 and older, it also means every app with an `https://` template. For 0.10.x, also give apps with a nested direct route (such as `ae/o`) a single-segment route, and remove the `numeric` constraint before going back to 0.10.0 or older.
 
 ## API
 
@@ -159,7 +159,7 @@ Only plugin PHP files and this README are included. The `open-links` installatio
 directory is intentionally retained so existing installations keep their activation
 and settings after the rename to App Links.
 
-Push a version tag matching `plugin.php`, such as `v0.10.1`, to publish a GitHub
+Push a version tag matching `plugin.php`, such as `v0.11.0`, to publish a GitHub
 release after all checks pass. Branch builds also provide a downloadable workflow
 artifact. Workflows never deploy to a hosting account or access hosting credentials.
 

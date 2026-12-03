@@ -2,7 +2,7 @@
 /*
 Plugin Name: App Links for YOURLS
 Description: Readable app links with configurable routes, native YOURLS statistics and API support.
-Version: 0.10.1
+Version: 0.11.0
 Author: App Links contributors
 */
 if (!defined('YOURLS_ABSPATH')) exit;
@@ -28,7 +28,8 @@ yourls_add_filter('edit_link', 'hmm_open_after_edit');
 function hmm_open_reserved($reserved, $keyword) {
     if ($reserved) return true;
     foreach (hmm_open_roots() as $root) {
-        if ($keyword === $root || strpos($keyword, $root . '/') === 0) return true;
+        // Also reserve the first segment of a nested route (ae for ae/o).
+        if ($keyword === $root || $keyword === explode('/', $root)[0] || strpos($keyword, $root . '/') === 0) return true;
     }
     return false;
 }
@@ -70,7 +71,7 @@ function hmm_open_match(string $request): ?array {
     foreach (hmm_open_roots() as $root) {
         $prefix = $base . '/' . $root;
         if ($path !== $prefix && strpos($path, $prefix . '/') !== 0) continue;
-        if (yourls_keyword_is_taken($root) || yourls_is_page($root)) return null;
+        if (hmm_open_route_taken($root)) return null;
         $route = $path === $prefix ? '' : substr($request, strlen($prefix) + 1);
         $app = array_search($root, $config['direct'], true);
         if ($app !== false) return ['root' => $root, 'route' => $app . '/' . $route];

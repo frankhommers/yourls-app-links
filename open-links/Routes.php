@@ -23,9 +23,16 @@ function hmm_open_validate_routes(array $config, ?array $apps = null): array {
         throw new InvalidArgumentException('Configure at least one gateway.');
     }
     $seen = [];
+    $system = ['admin', 'user', 'includes', 'css', 'js', 'images'];
+    foreach (array_values($gateways) as $slug) {
+        if (!is_string($slug) || !preg_match('/^[a-z0-9_-]{1,40}$/D', $slug) || in_array($slug, $system, true)) {
+            throw new InvalidArgumentException('Use one path segment containing lowercase letters, numbers, _ or - for a gateway. System directories are not allowed.');
+        }
+    }
     foreach (array_merge(array_values($gateways), array_values($direct)) as $slug) {
-        if (!is_string($slug) || !preg_match('/^[a-z0-9_-]{1,40}$/D', $slug) || in_array($slug, ['admin', 'user', 'includes', 'css', 'js', 'images'], true)) {
-            throw new InvalidArgumentException('Use one path segment containing lowercase letters, numbers, _ or -. System directories are not allowed.');
+        // Direct routes may be nested (e.g. ae/o); the longest matching route wins.
+        if (!is_string($slug) || !preg_match('#^[a-z0-9_-]{1,40}(?:/[a-z0-9_-]{1,40}){0,2}$#D', $slug) || in_array(explode('/', $slug)[0], $system, true)) {
+            throw new InvalidArgumentException('Use up to three path segments (e.g. ae/o) containing lowercase letters, numbers, _ or -. System directories are not allowed.');
         }
         if (isset($seen[$slug])) throw new InvalidArgumentException('Each route must have a unique name.');
         $seen[$slug] = true;
@@ -40,7 +47,20 @@ function hmm_open_validate_routes(array $config, ?array $apps = null): array {
     return ['gateways' => array_values($gateways), 'primary' => $config['primary'], 'direct' => $direct, 'prefer_direct' => !empty($config['prefer_direct'])];
 }
 
+/** All routes, longest first so a nested route (ae/o) is matched before its parent (ae). */
 function hmm_open_roots(): array {
     $config = hmm_open_routes();
-    return array_merge($config['gateways'], array_values($config['direct']));
+    $roots = array_merge($config['gateways'], array_values($config['direct']));
+    usort($roots, static fn($a, $b) => substr_count($b, '/') <=> substr_count($a, '/'));
+    return $roots;
+}
+
+/** True when a short link or page uses the route or one of its parent segments. */
+function hmm_open_route_taken(string $root): bool {
+    $prefix = '';
+    foreach (explode('/', $root) as $segment) {
+        $prefix = $prefix === '' ? $segment : $prefix . '/' . $segment;
+        if (yourls_keyword_is_taken($prefix) || yourls_is_page($prefix)) return true;
+    }
+    return false;
 }

@@ -144,6 +144,26 @@ $_REQUEST=['uri'=>'https://www.aliexpress.com/p/order/detail.html?orderId=8123']
 $_REQUEST=['uri'=>'spotify:track:abc'];same(hmm_open_api_convert()['url'],'https://links.example/spotify/track/abc');
 foreach (['app-links:loop/{x}','APP-LINKS:loop/{x}'] as $uri) rejects(fn()=>Templates::compile(['loop'=>['label'=>'Loop','path'=>'{x}','uri'=>$uri]]));
 echo "Target saving and owner re-key checks passed.\n";
+// Nested direct routes: the longest route wins; /ali/o/{orderId} opens only the order.
+$rows=array_values(hmm_open_app_rows());
+$rows[]=['key'=>'ali-order','label'=>'Order','direct'=>'ali/o','path'=>'{orderId}','constraints'=>'{"orderId":"numeric"}','targets'=>[['label'=>'Order','uri'=>'https://www.aliexpress.com/p/order/detail.html?orderId={orderId}']]];
+hmm_open_save_templates($rows);
+same(hmm_open_routes()['direct']['ali-order'],'ali/o');
+same(hmm_open_match('/ali/o/8123'),['root'=>'ali/o','route'=>'ali-order/8123']);
+same(hmm_open_match('/ali/8123/1005'),['root'=>'ali','route'=>'ali/8123/1005']);
+same(hmm_open_match('/ali/o'),['root'=>'ali/o','route'=>'ali-order/']);
+same(hmm_open_match('/ali/ox/1'),['root'=>'ali','route'=>'ali/ox/1']);
+same(hmm_open_router()->resolve(hmm_open_match('/ali/o/8123')['route']),'https://www.aliexpress.com/p/order/detail.html?orderId=8123');
+same(hmm_open_reserved(false,'ali'),true);
+// The readable link for an order URL still uses the first matching app (ali).
+same(hmm_open_link('app-links:ali/8123'),'https://links.example/ali/8123');
+same(hmm_open_link('https://www.aliexpress.com/p/order/detail.html?orderId=8123'),'https://links.example/ali/8123');
+foreach (['ali/','/ali','ali//o','ali/O','admin/x','ali/o/p/q/r','a/'.str_repeat('b',41)] as $bad) {
+  $r=$rows;$r[count($r)-1]['direct']=$bad;$before=$state['options'];rejects(fn()=>hmm_open_save_templates($r));same($state['options'],$before);
+}
+$r=$rows;$r[count($r)-1]['direct']='taken/o';rejects(fn()=>hmm_open_save_templates($r));
+foreach (['go/x'] as $bad) rejects(fn()=>hmm_open_validate_routes(['gateways'=>[$bad],'primary'=>$bad,'direct'=>[]]));
+echo "Nested direct route checks passed.\n";
 
 
 

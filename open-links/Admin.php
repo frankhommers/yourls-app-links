@@ -21,7 +21,7 @@ function hmm_open_admin() {
                     'prefer_direct' => hmm_open_input($_POST, 'prefer_direct') === '1',
                 ]);
                 foreach (array_merge($config['gateways'], array_values($config['direct'])) as $root) {
-                    if (yourls_keyword_is_taken($root) || yourls_is_page($root)) throw new InvalidArgumentException('The route ' . $root . ' is already used by a short link or page.');
+                    if (hmm_open_route_taken($root)) throw new InvalidArgumentException('The route ' . $root . ' is already used by a short link or page.');
                 }
                 yourls_update_option('hmm_open_routes', $config);
                 $notice = ['success', 'Routes saved.'];
@@ -62,7 +62,7 @@ function hmm_open_admin() {
     echo '<header class="hmm-head"><h2>App Links</h2><p>Paste an app URI into the normal YOURLS URL field or use the authenticated <code>shorturl</code> API. YOURLS stores the readable app URL as the destination.</p></header>';
     if ($notice) echo '<div class="hmm-notice hmm-' . $notice[0] . '" role="' . ($notice[0] === 'error' ? 'alert' : 'status') . '">' . hmm_open_escape($notice[1]) . '</div>';
     foreach (hmm_open_roots() as $root) {
-        if (yourls_keyword_is_taken($root) || yourls_is_page($root)) {
+        if (hmm_open_route_taken($root)) {
             echo '<div class="hmm-notice hmm-warning" role="alert">A short link or page already uses <code>' . hmm_open_escape($root) . '</code>. Move it before using this route.</div>';
         }
     }
@@ -171,7 +171,7 @@ function hmm_open_app_form(?array $values, string $original): void {
     echo '<div class="hmm-grid">';
     $field('label', 'Display name', '', 'AliExpress');
     $field('key', 'App key', 'Lowercase letters, numbers, <code>_</code> or <code>-</code>.', 'aliexpress');
-    $field('direct', 'Direct route', 'Optional. Defaults to the app key.', $values['key'] !== '' ? $values['key'] : 'aliexpress');
+    $field('direct', 'Direct route', 'Optional. Defaults to the app key. May be nested, e.g. <code>ae/o</code>.', $values['key'] !== '' ? $values['key'] : 'aliexpress');
     echo '</div>';
     $field('path', 'Path template', 'The part after the route in the readable URL.', '{id}');
     echo '<fieldset class="hmm-targets"><legend class="hmm-label">Targets</legend><p class="hmm-muted">What the link opens. With more than one target, each needs a label and the link shows a choice page. A target may use any placeholders from the path template.</p>';

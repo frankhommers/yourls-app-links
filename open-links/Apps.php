@@ -40,7 +40,7 @@ function hmm_open_save_templates(array $rows, ?bool $preferDirect = null): void 
     if ($preferDirect!==null) $routes['prefer_direct']=$preferDirect;
     $routes=hmm_open_validate_routes($routes, yourls_apply_filter('hmm_open_apps', $apps));
     foreach ($direct as $slug) {
-        if (yourls_keyword_is_taken($slug) || yourls_is_page($slug)) throw new InvalidArgumentException('The route '.$slug.' is already used by a short link or page.');
+        if (hmm_open_route_taken($slug)) throw new InvalidArgumentException('The route '.$slug.' is already used by a short link or page.');
     }
     // Validate both sets before saving either; retain the existing storage format.
     yourls_update_option('hmm_open_templates',$definitions);
