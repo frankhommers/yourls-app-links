@@ -54,6 +54,17 @@
             <p id="copy-status" role="status" aria-live="polite"></p>
         </section>
     <?php endif; ?>
+    <?php if ($canCreate && ($target || count($targets) > 1)): ?>
+        <section aria-label="Short link">
+            <?php if ($notice !== ''): ?><p class="error" role="alert"><?= hmm_open_escape($notice) ?></p><?php endif; ?>
+            <p>This link has no short link yet. Only you see this because you are signed in to YOURLS.</p>
+            <form method="post">
+                <?php yourls_nonce_field('hmm-open-create'); ?>
+                <input type="hidden" name="hmm_open" value="create">
+                <input class="button" type="submit" id="create-short-url" value="Create short link">
+            </form>
+        </section>
+    <?php endif; ?>
 </main>
 </div>
 <footer id="footer"><p>App Links for YOURLS · <?= hmm_open_escape(parse_url(YOURLS_SITE, PHP_URL_HOST)) ?></p></footer>
@@ -69,7 +80,9 @@ if (copy) copy.addEventListener('click', async () => {
         document.getElementById('copy-status').textContent = 'Copy the selected link with Ctrl+C or ⌘C.';
     }
 });
+<?php if (!$canCreate): ?>
 const launch = document.getElementById('launch');
 if (launch) location.replace(launch.href);
+<?php endif; ?>
 </script>
 </body></html>

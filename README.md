@@ -1,6 +1,6 @@
 # App Links for YOURLS
 
-Version **0.11.0** adds readable app destinations to the existing YOURLS shortener.
+Version **0.12.0** adds readable app destinations to the existing YOURLS shortener.
 Requires PHP 8.0+; YOURLS 1.10.6 requires PHP 8.1+.
 
 The public opening page uses the installation’s native YOURLS stylesheet.
@@ -22,7 +22,7 @@ https://links.example/obsidian/MyVault/Inbox.md
 
 Both open the app. The readable URL is the destination stored in the native YOURLS row and appears in the normal dashboard. There is no separate plugin shortener or public converter.
 
-Every valid app destination opens publicly, including destinations without a stored short link. Bare gateways and invalid app destinations return 404. Automatic creation is optional and off by default. POST to app routes returns 405. App URIs do not publish local files: recipients still need the app and access to the vault/file.
+Every valid app destination opens publicly, including destinations without a stored short link. Bare gateways and invalid app destinations return 404. Automatic creation is optional and off by default. POST to app routes returns 405, except the signed-in **Create short link** button described below. App URIs do not publish local files: recipients still need the app and access to the vault/file.
 
 ## One linked short URL for the readable URL
 
@@ -140,6 +140,12 @@ python3 tests/check_http.py
 
 Local HTTP tests use a YOURLS boundary stand-in. Validate native authenticated creation, actual database counters and cleanup on the target installation as part of deployment.
 
+## Create a short link from the app page
+
+When you open an app link without a linked short URL while signed in to YOURLS in the same browser, the page shows a **Create short link** button. It creates a normal YOURLS short link for that destination and then shows it. Other visitors never see the button. While the button is shown, the page does not open the app automatically; use **Open in app**. This works without automatic creation, so you can keep that option off and decide per link.
+
+Readable URLs that open exactly the same destination share one short link and its statistics. For example, `/ae/o/123` (order only) and `/ae/123` (order only, because no product is given) are the same link.
+
 ## Optional automatic creation
 
 Under **App Links → Unregistered app URLs**, enable **Automatically create a short link for unregistered app URLs** to let public GET visits create a native YOURLS short link when no matching record exists. The default is off. The first visit counts once and the new short URL is immediately displayed on the opening page. Later visits reuse that link.
@@ -159,7 +165,7 @@ Only plugin PHP files and this README are included. The `open-links` installatio
 directory is intentionally retained so existing installations keep their activation
 and settings after the rename to App Links.
 
-Push a version tag matching `plugin.php`, such as `v0.11.0`, to publish a GitHub
+Push a version tag matching `plugin.php`, such as `v0.12.0`, to publish a GitHub
 release after all checks pass. Branch builds also provide a downloadable workflow
 artifact. Workflows never deploy to a hosting account or access hosting credentials.
 

@@ -168,3 +168,51 @@ assert state()['rows'][added.pop()]['url']==BASE+'ali2/999/5'
 assert 'Automatic creation settings saved.' in configure({'operation':'auto','nonce':'test-nonce'})[2]
 before=state();assert request('spotify/track/noauto')[0]==200;assert state()==before
 print('Short URL display and opt-in auto creation checks passed: default off, auth/nonce, HEAD, first click, reuse, no public API bypass.')
+
+# Signed-in visitors get a "Create short link" button instead of automatic creation.
+def login(on):req('http://127.0.0.1:18974/__test/login',{'on':'1' if on else ''},'POST')
+SHOP='https://shop.example/order?id='
+shop={'operation':'app-save','nonce':'test-nonce','original':'','app[key]':'shop','app[label]':'Shop','app[direct]':'','app[path]':'{orderId}[/{productId}]','app[constraints]':'{"orderId":"numeric","productId":"numeric"}',
+  'app[targets][0][label]':'Order','app[targets][0][uri]':SHOP+'{orderId}',
+  'app[targets][1][label]':'Product','app[targets][1][uri]':'https://shop.example/item/{productId}'}
+assert 'App “shop” saved.' in configure(shop)[2]
+shop_o={'operation':'app-save','nonce':'test-nonce','original':'','app[key]':'shop-order','app[label]':'Shop order','app[direct]':'shop/o','app[path]':'{orderId}','app[constraints]':'{"orderId":"numeric"}',
+  'app[targets][0][label]':'Order','app[targets][0][uri]':SHOP+'{orderId}'}
+assert 'App “shop-order” saved.' in configure(shop_o)[2]
+before=state()
+_,_,html=request('spotify/track/btn123')
+assert 'id="create-short-url"' not in html and 'location.replace' in html
+login(True)
+_,_,html=request('spotify/track/btn123')
+assert 'id="create-short-url"' in html and 'name="nonce" value="test-nonce"' in html and 'id="launch"' in html
+assert 'location.replace' not in html, 'no automatic opening while a signed-in user can create a link'
+assert "form-action 'self'" in request('spotify/track/btn123')[1]['Content-Security-Policy']
+assert state()['rows']==before['rows']
+assert request('spotify/track/btn123',{'hmm_open':'create'})[0]==403
+assert request('spotify/track/btn123',{'hmm_open':'other','nonce':'test-nonce'})[0]==405
+assert request('spotify/track/btn123',method='PUT')[0]==405
+assert state()['rows']==before['rows']
+login(False)
+assert request('spotify/track/btn123',{'hmm_open':'create','nonce':'test-nonce'})[0]==403
+assert state()['rows']==before['rows']
+login(True)
+status,_,html=request('spotify/track/btn123',{'hmm_open':'create','nonce':'test-nonce'})
+assert status==200 and 'id="short-url"' in html and 'id="create-short-url"' not in html,html
+added=set(state()['rows'])-set(before['rows']);assert len(added)==1
+key=added.pop();assert state()['rows'][key]['url']==BASE+'spotify/track/btn123'
+# /shop/o/555 and /shop/555 open the same single destination: one short link, shared statistics.
+status,_,html=request('shop/o/555',{'hmm_open':'create','nonce':'test-nonce'})
+assert status==200 and 'id="short-url"' in html,html
+row=[r for r in state()['rows'].values() if r['url'].startswith(BASE+'shop')];assert [r['url'] for r in row]==[BASE+'shop/555'],row
+_,_,html=request('shop/555');assert 'id="create-short-url"' not in html and 'id="short-url"' in html
+status,_,html=request('shop/555/7',{'hmm_open':'create','nonce':'test-nonce'})
+assert status==200 and 'id="short-url"' in html and BASE+'shop/555/7' in [r['url'] for r in state()['rows'].values()]
+# Creating twice does not add a second row.
+n=len(state()['rows']);request('shop/o/555',{'hmm_open':'create','nonce':'test-nonce'});assert len(state()['rows'])==n
+login(False)
+# Automatic creation from a nested route works when it is visited first (previously rejected).
+assert 'Automatic creation settings saved.' in configure({'operation':'auto','auto_create':'1','nonce':'test-nonce'})[2]
+status,_,html=request('shop/o/556');assert status==200 and 'id="short-url"' in html,html
+assert BASE+'shop/556' in [r['url'] for r in state()['rows'].values()]
+assert 'Automatic creation settings saved.' in configure({'operation':'auto','nonce':'test-nonce'})[2]
+print('Create-link button checks passed: signed-in only, nonce, no auto-open, shared identity for nested routes, automatic creation from nested routes.')

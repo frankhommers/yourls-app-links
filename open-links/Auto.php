@@ -10,7 +10,7 @@ function hmm_open_auto_context(?string $set=null): string {
     return $uri;
 }
 
-function hmm_open_auto_create(string $uri): ?string {
+function hmm_open_auto_create(string $uri, ?string $route = null): ?string {
     if (!hmm_open_auto_enabled() || ($_SERVER['REQUEST_METHOD']??'GET')!=='GET') return null;
     $db=yourls_get_db(); $lock='open-links:'.substr(hash('sha256',YOURLS_SITE.':'.hmm_open_identity($uri)),0,48);
     if (!(int)$db->fetchValue('SELECT GET_LOCK(:name, 2)',['name'=>$lock])) return null;
@@ -20,7 +20,10 @@ function hmm_open_auto_create(string $uri): ?string {
         // Ambiguous links and previously assigned/deleted links need an explicit choice.
         if (hmm_open_candidates($uri) || isset(yourls_get_option('hmm_open_owners',[])[hmm_open_identity($uri)])) return null;
         hmm_open_auto_context($uri);
-        try { $result=yourls_add_new_link($uri,'','App Links'); }
+        // Create from the readable URL, so a route that shares its destination with
+        // another app (e.g. /ae/o/… and /ae/…) keeps its own address and identity.
+        $url=$route!==null && strpos($route,'_/')!==0 ? hmm_open_route_link($route) : $uri;
+        try { $result=yourls_add_new_link($url,'','App Links'); }
         finally { hmm_open_auto_context(''); }
         return isset($result['url']['keyword']) ? hmm_open_owner($uri) : null;
     } finally { $db->fetchValue('SELECT RELEASE_LOCK(:name)',['name'=>$lock]); }

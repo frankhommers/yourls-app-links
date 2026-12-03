@@ -31,6 +31,9 @@ if ($_SERVER['REQUEST_URI'] === '/__test/reset' && $_SERVER['REQUEST_METHOD'] ==
     yourls_insert_link_in_db(YOURLS_SITE . '/_/javascript:alert(1)', 'invalid', 'Invalid');
     echo 'reset'; exit;
 }
+if ($_SERVER['REQUEST_URI'] === '/__test/login' && $_SERVER['REQUEST_METHOD'] === 'POST') {
+    $state['authenticated'] = ($_POST['on'] ?? '') === '1'; echo 'ok'; exit;
+}
 if ($_SERVER['REQUEST_URI'] === '/__test/state') {
     header('Content-Type: application/json'); echo json_encode($state); exit;
 }
